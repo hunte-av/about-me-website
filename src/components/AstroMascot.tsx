@@ -1497,7 +1497,14 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
           setMood(p < 0.65 ? 'falling' : 'shaking');
 
           if (p >= 1) {
-            fanTornadoCooldownUntil = totalTime + 3.4;
+            fanTornadoCooldownUntil = totalTime + 12.0;
+            // Choose a safe right-side waypoint so he doesn't walk straight back into the fan!
+            const safeWps = ROAM_WAYPOINTS.map((wp, idx) => ({ wp, idx })).filter(
+              ({ wp }) => wp.x >= 560
+            );
+            if (safeWps.length > 0) {
+              wpIndex = safeWps[Math.floor(Math.random() * safeWps.length)].idx;
+            }
             velX = 560 + Math.random() * 240;
             velYBoard = 40 + Math.random() * 220;
             velZ = 2.35;
@@ -2090,7 +2097,10 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
             if (dist < 10) {
               // Pick a random next waypoint at least 170px away so every visit takes a fresh route!
               const candidates = ROAM_WAYPOINTS.map((wp, idx) => ({ wp, idx })).filter(
-                ({ wp, idx }) => idx !== wpIndex && Math.hypot(wp.x - posX, wp.y - posY) >= 170
+                ({ wp, idx }) =>
+                  idx !== wpIndex &&
+                  Math.hypot(wp.x - posX, wp.y - posY) >= 170 &&
+                  (totalTime >= fanTornadoCooldownUntil || wp.x >= 520)
               );
               const pick = candidates[Math.floor(Math.random() * candidates.length)];
               wpIndex = pick ? pick.idx : (wpIndex + 1) % ROAM_WAYPOINTS.length;
