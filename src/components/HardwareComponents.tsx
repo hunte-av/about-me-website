@@ -371,7 +371,7 @@ export const BlowerFanModule: React.FC<
       >
         {/* Full Black Blower Housing Cutout */}
         <img
-          src={`/assets/fan-assembly.png?v=${ASSET_VER}`}
+          src={`./assets/fan-assembly.png?v=${ASSET_VER}`}
           alt="Blower Fan Assembly"
           draggable={false}
           className="absolute inset-0 w-full h-full object-cover"
@@ -389,7 +389,7 @@ export const BlowerFanModule: React.FC<
         >
           <img
             ref={rotorImgRef}
-            src={`/assets/fan-rotor.png?v=${ASSET_VER}`}
+            src={`./assets/fan-rotor.png?v=${ASSET_VER}`}
             alt=""
             draggable={false}
             className="w-full h-full object-cover will-change-transform"
@@ -636,7 +636,7 @@ export const CpuModule: React.FC<SharedModuleProps> = ({
         className="absolute pointer-events-none z-30"
       >
         <img
-          src={`/assets/cpu-lever.png?v=${ASSET_VER}`}
+          src={`./assets/cpu-lever.png?v=${ASSET_VER}`}
           alt=""
           draggable={false}
           className="w-full h-full object-contain"
@@ -671,7 +671,7 @@ export const CpuModule: React.FC<SharedModuleProps> = ({
         className="absolute pointer-events-none z-25"
       >
         <img
-          src={`/assets/cpu-lid.png?v=${ASSET_VER}`}
+          src={`./assets/cpu-lid.png?v=${ASSET_VER}`}
           alt=""
           draggable={false}
           className="w-full h-full object-fill"
@@ -702,7 +702,7 @@ export const CpuModule: React.FC<SharedModuleProps> = ({
         }}
       >
         <img
-          src={`/assets/cpu.png?v=${ASSET_VER}`}
+          src={`./assets/cpu.png?v=${ASSET_VER}`}
           alt="LGA-1700 CPU"
           draggable={false}
           className="w-full h-full object-cover rounded-[8px]"
@@ -741,8 +741,8 @@ export const RamModule: React.FC<RamModuleProps> = ({
   const isHovered = hovered === slotId;
 
   const box = isTop
-    ? { left: 890, top: 210, width: 310, height: 126, img: `/assets/ram1.png?v=${ASSET_VER}` }
-    : { left: 890, top: 426, width: 310, height: 126, img: `/assets/ram2.png?v=${ASSET_VER}` };
+    ? { left: 890, top: 210, width: 310, height: 126, img: `./assets/ram1.png?v=${ASSET_VER}` }
+    : { left: 890, top: 426, width: 310, height: 126, img: `./assets/ram2.png?v=${ASSET_VER}` };
 
   return (
     <button
@@ -1176,7 +1176,7 @@ export const SsdModule: React.FC<SharedModuleProps> = ({
         </motion.div>
 
         <img
-          src={`/assets/ssd.png?v=${ASSET_VER}`}
+          src={`./assets/ssd.png?v=${ASSET_VER}`}
           alt="M.2 2280 NVMe SSD"
           draggable={false}
           className="w-full h-full object-cover rounded-[3px] relative z-10"
@@ -1291,7 +1291,7 @@ export const BiosModule: React.FC<SharedModuleProps> = ({
         }}
       >
         <img
-          src={`/assets/bios.png?v=${ASSET_VER}`}
+          src={`./assets/bios.png?v=${ASSET_VER}`}
           alt="BIOS QFP-64 IC"
           draggable={false}
           className="w-full h-full object-cover rounded-[6px]"
@@ -1359,7 +1359,7 @@ export const CmosBatteryModule: React.FC<SharedModuleProps> = ({
         }}
       >
         <img
-          src={`/assets/cmos.png?v=${ASSET_VER}`}
+          src={`./assets/cmos.png?v=${ASSET_VER}`}
           alt="CR2032 3V CMOS Battery"
           draggable={false}
           className="w-full h-full object-cover rounded-full"

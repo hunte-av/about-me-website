@@ -365,7 +365,7 @@ export function App() {
         >
           {/* Pixel-Identical Winter FR-4 Motherboard Base (1-to-1 with Reference Photo) */}
           <img
-            src="/assets/motherboard-winter-base.png?v=20261225w2"
+            src="./assets/motherboard-winter-base.png?v=20261225w2"
             alt="Interactive 2.5D Winter Green FR-4 Motherboard"
             draggable={false}
             className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
