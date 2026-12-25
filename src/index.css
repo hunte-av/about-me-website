@@ -31,12 +31,15 @@ body,
 #root {
   width: 100%;
   height: 100%;
+  height: 100dvh;
   margin: 0;
   padding: 0;
   font-family: var(--font-body);
   background: radial-gradient(circle at 50% 35%, #19221d 0%, #0b0f0d 68%, #060807 100%);
   color: #f4f6f5;
   overflow: hidden;
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
 }
 
 .font-display {
@@ -179,10 +182,36 @@ body,
   display: none;
 }
 
+.touch-scroll {
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+
+/* Twinkling holiday fairy LED lights along motherboard rims */
+@keyframes holidayTwinkle {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1.08);
+  }
+  50% {
+    opacity: 0.58;
+    transform: scale(0.92);
+  }
+}
+
+.holiday-led {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation-name: holidayTwinkle;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+}
+
 /* Reduced motion safety */
 @media (prefers-reduced-motion: reduce) {
   .fan-rotor,
-  .trace-signal-active {
+  .trace-signal-active,
+  .holiday-led {
     animation: none !important;
   }
 }

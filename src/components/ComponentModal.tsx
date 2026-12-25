@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   PORTFOLIO_BY_LANG,
@@ -44,7 +44,7 @@ const getSectionTitle = (id: ComponentId, lang: Language): string => {
     'io-linkedin': 'LinkedIn',
     'io-resume': 'Instagram',
     'io-instagram': 'Instagram',
-    'io-anon': isTr ? 'Anonim Mesaj' : 'Anonymous Note',
+    'io-anon': isTr ? 'Yeni Yıl Notu' : "New Year's Note",
   };
   return map[id];
 };
@@ -139,10 +139,37 @@ export const ComponentModal: React.FC<ComponentModalProps> = ({
     }
   };
 
-  const sheetMaxHeight = Math.max(320, Math.floor(boardHeight - 24));
-  const sheetWidth = isIo
-    ? Math.min(400, Math.max(290, Math.floor(boardWidth * 0.34)))
-    : Math.min(548, Math.max(320, Math.floor(boardWidth * 0.475)));
+  const [viewport, setViewport] = useState<{ w: number; h: number }>(() => ({
+    w: typeof window !== 'undefined' ? (window.visualViewport?.width ?? window.innerWidth) : 1280,
+    h: typeof window !== 'undefined' ? (window.visualViewport?.height ?? window.innerHeight) : 800,
+  }));
+
+  useEffect(() => {
+    const onResize = () => {
+      setViewport({
+        w: window.visualViewport?.width ?? window.innerWidth,
+        h: window.visualViewport?.height ?? window.innerHeight,
+      });
+    };
+    window.addEventListener('resize', onResize);
+    window.addEventListener('orientationchange', onResize);
+    window.visualViewport?.addEventListener('resize', onResize);
+    return () => {
+      window.removeEventListener('resize', onResize);
+      window.removeEventListener('orientationchange', onResize);
+      window.visualViewport?.removeEventListener('resize', onResize);
+    };
+  }, []);
+
+  const isCompact = viewport.w < 768 || viewport.h < 520;
+  const sheetMaxHeight = isCompact
+    ? Math.max(260, Math.floor(viewport.h - 28))
+    : Math.max(320, Math.floor(boardHeight - 24));
+  const sheetWidth = isCompact
+    ? Math.min(viewport.w - 20, 520)
+    : isIo
+      ? Math.min(400, Math.max(290, Math.floor(boardWidth * 0.34)))
+      : Math.min(548, Math.max(320, Math.floor(boardWidth * 0.475)));
 
   return (
     <AnimatePresence>
@@ -153,30 +180,39 @@ export const ComponentModal: React.FC<ComponentModalProps> = ({
           aria-modal="true"
           aria-label={title}
         >
-          {/* Transparent click-outside dismissal layer */}
+          {/* Click-outside dismissal layer (dimmed slightly on mobile so ejected parts never clash!) */}
           <motion.div
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.28 }}
             onClick={onClose}
-            className="fixed inset-0 bg-transparent pointer-events-auto"
+            className={`fixed inset-0 pointer-events-auto ${isCompact ? 'bg-[#060908]/75 backdrop-blur-[2px]' : 'bg-transparent'}`}
           />
 
-          {/* Exact Motherboard-Sized Bounds */}
+          {/* Exact Motherboard-Sized Bounds on Desktop / Centered Full-Width Bottom Sheet on Mobile */}
           <div
-            className="relative z-10 flex items-center justify-end pr-3 sm:pr-4 pointer-events-none"
-            style={{
-              width: boardWidth,
-              height: boardHeight,
-            }}
+            className={
+              isCompact
+                ? 'relative z-10 w-full h-full flex items-end sm:items-center justify-center p-2.5 pointer-events-none'
+                : 'relative z-10 flex items-center justify-end pr-3 sm:pr-4 pointer-events-none'
+            }
+            style={
+              isCompact
+                ? { paddingBottom: 'max(10px, env(safe-area-inset-bottom))' }
+                : {
+                    width: boardWidth,
+                    height: boardHeight,
+                  }
+            }
           >
             <motion.div
               key={`${active}-${lang}`}
-              initial={{ opacity: 0, x: 30, scale: 0.97 }}
+              initial={isCompact ? { opacity: 0, y: 24, scale: 0.98 } : { opacity: 0, x: 30, scale: 0.97 }}
               animate={{
                 opacity: 1,
                 x: 0,
+                y: 0,
                 scale: 1,
                 transition: {
                   delay:
@@ -189,39 +225,61 @@ export const ComponentModal: React.FC<ComponentModalProps> = ({
                   mass: 0.95,
                 },
               }}
-              exit={{
-                opacity: 0,
-                x: 20,
-                scale: 0.98,
-                transition: { duration: 0.18, ease: 'easeInOut' },
-              }}
-              className="font-harvard relative flex flex-col overflow-hidden pointer-events-auto rounded-[4px] bg-[#121513] text-[#eceeeb] border border-[#2a322d]"
+              exit={
+                isCompact
+                  ? { opacity: 0, y: 18, scale: 0.98, transition: { duration: 0.18, ease: 'easeInOut' } }
+                  : { opacity: 0, x: 20, scale: 0.98, transition: { duration: 0.18, ease: 'easeInOut' } }
+              }
+              className="font-harvard relative flex flex-col overflow-hidden pointer-events-auto rounded-[6px] bg-[#121614] text-[#eceeeb] border border-[#36423c]"
               style={{
                 width: sheetWidth,
                 maxHeight: sheetMaxHeight,
                 fontFamily: "'EB Garamond', Georgia, 'Times New Roman', serif",
-                boxShadow: '0 26px 64px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(255, 255, 255, 0.04)',
+                boxShadow:
+                  '0 26px 64px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(224, 242, 254, 0.16)',
               }}
             >
-              {/* Ultra-Clean Single-Title Header (Just 'Hakkımda' / 'Projelerim' / 'Deneyim'...) */}
-              <div className="px-7 pt-5 pb-3 flex items-center justify-between gap-3 shrink-0">
-                <h2 className="text-[24px] font-semibold leading-tight tracking-[0.02em] text-[#f4f5f2]">
-                  {title}
+              {/* Delicate Frosted Winter Snow-Cap Top Ridge */}
+              <svg
+                viewBox="0 0 400 12"
+                preserveAspectRatio="none"
+                className="w-full h-[10px] shrink-0 block pointer-events-none"
+                aria-hidden="true"
+              >
+                <defs>
+                  <linearGradient id="modalSnowCap" x1="0%" y1="0%" x2="0%" y2="100%">
+                    <stop offset="0%" stopColor="#f4faff" stopOpacity="0.92" />
+                    <stop offset="100%" stopColor="#c5dced" stopOpacity="0.2" />
+                  </linearGradient>
+                </defs>
+                <path
+                  d="M 0 0 L 400 0 L 400 5 Q 372 11, 342 5 Q 312 1, 282 7 Q 250 12, 214 5 Q 178 1, 146 8 Q 112 12, 78 5 Q 40 1, 0 6 Z"
+                  fill="url(#modalSnowCap)"
+                />
+              </svg>
+
+              {/* Refined Winter Single-Title Header */}
+              <div className="px-4 sm:px-7 pt-3.5 pb-3 flex items-center justify-between gap-3 shrink-0">
+                <h2 className="text-[20px] sm:text-[24px] font-semibold leading-tight tracking-[0.02em] text-[#f4f5f2] flex items-center gap-2">
+                  <span className="text-[18px] text-[#dbeafe] drop-shadow-[0_0_6px_rgba(227,193,111,0.55)] select-none" aria-hidden="true">
+                    ❄
+                  </span>
+                  <span>{title}</span>
                 </h2>
 
                 <button
                   type="button"
                   onClick={onClose}
                   title={isTr ? 'Sokete geri tak (ESC)' : 'Reseat component (ESC)'}
-                  className="shrink-0 px-2.5 py-0.5 text-[13.5px] text-[#b4bdb7] border border-[#323b36] hover:border-[#c8a85b] hover:text-[#f4f5f2] transition-colors cursor-pointer rounded-[2px]"
+                  className="shrink-0 min-w-[38px] min-h-[38px] px-3 py-1 text-[13.5px] text-[#b4bdb7] border border-[#323b36] hover:border-[#c8a85b] hover:text-[#f4f5f2] transition-colors cursor-pointer rounded-[2px] flex items-center justify-center"
                 >
                   {isTr ? 'Kapat ×' : 'Close ×'}
                 </button>
               </div>
 
-              {/* Smooth Mouse-Wheel Scrollable Body (Invisible Scrollbar, Uniform Harvard Weight) */}
+              {/* Smooth Mouse-Wheel & Touch Scrollable Body */}
               <div
-                className="px-7 pb-6 pt-2 overflow-y-auto flex-1 min-h-0 no-scrollbar space-y-5 text-[16px] font-medium leading-[1.48] text-[#e2e5e2]"
+                className="px-4 sm:px-7 pb-6 pt-2 overflow-y-auto flex-1 min-h-0 no-scrollbar touch-scroll space-y-5 text-[15.5px] sm:text-[16px] font-medium leading-[1.48] text-[#e2e5e2]"
                 onWheel={(e) => e.stopPropagation()}
               >
                 {/* 1. CPU: ABOUT ME */}
@@ -498,13 +556,13 @@ export const ComponentModal: React.FC<ComponentModalProps> = ({
                   </div>
                 )}
 
-                {/* 8B. TOP-LEFT USB-A: ANONYMOUS MESSAGE BOX */}
+                {/* 8B. TOP-LEFT USB-A: NEW YEAR'S ANONYMOUS NOTE BOX */}
                 {active === 'io-anon' && (
                   <div className="space-y-4">
                     <p className="text-[15.5px] text-[#cfd5d1]">
                       {isTr
-                        ? 'İsmini vermeden kısa bir not, fikir ya da selam bırakabilirsin.'
-                        : 'Leave an anonymous note, idea, or hello.'}
+                        ? 'Yeni yıl için isimsiz kısa bir dilek, not ya da selam bırakabilirsin.'
+                        : "Leave an anonymous New Year's wish, note, or hello."}
                     </p>
 
                     <form onSubmit={handleAnonSubmit} className="space-y-3">
@@ -514,7 +572,7 @@ export const ComponentModal: React.FC<ComponentModalProps> = ({
                         onChange={(e) => setAnonAlias(e.target.value)}
                         maxLength={40}
                         placeholder={isTr ? 'Mahlas (isteğe bağlı)' : 'Alias (optional)'}
-                        className="w-full px-3.5 py-2 rounded-[3px] bg-[#1a1f1c] border border-[#2c3530] text-[15px] text-[#f4f5f2] placeholder-[#727c76] focus:outline-none focus:border-[#c8a85b]"
+                        className="w-full px-3.5 py-2 rounded-[3px] bg-[#19201d] border border-[#32403a] text-[15px] text-[#f4f5f2] placeholder-[#727c76] focus:outline-none focus:border-[#e3c16f]"
                       />
                       <div className="relative">
                         <textarea
@@ -522,8 +580,8 @@ export const ComponentModal: React.FC<ComponentModalProps> = ({
                           onChange={(e) => setAnonText(e.target.value)}
                           maxLength={400}
                           rows={4}
-                          placeholder={isTr ? 'Notunu buraya yaz...' : 'Write your note here...'}
-                          className="w-full px-3.5 py-2.5 rounded-[3px] bg-[#1a1f1c] border border-[#2c3530] text-[15.5px] text-[#f4f5f2] placeholder-[#727c76] focus:outline-none focus:border-[#c8a85b] resize-none"
+                          placeholder={isTr ? 'Yeni yıl notunu buraya yaz...' : "Write your New Year's note here..."}
+                          className="w-full px-3.5 py-2.5 rounded-[3px] bg-[#19201d] border border-[#32403a] text-[15.5px] text-[#f4f5f2] placeholder-[#727c76] focus:outline-none focus:border-[#e3c16f] resize-none"
                         />
                         <span className="absolute right-2.5 bottom-2 text-[11.5px] text-[#7a847e]">
                           {anonText.length}/400
@@ -534,12 +592,12 @@ export const ComponentModal: React.FC<ComponentModalProps> = ({
                         <button
                           type="submit"
                           disabled={!anonText.trim()}
-                          className="px-4 py-1.5 bg-[#c8a85b] text-[#121513] font-semibold text-[15px] hover:bg-[#dec072] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer rounded-[2px]"
+                          className="px-4 py-1.5 bg-[#b92b39] hover:bg-[#cf3746] text-[#fdf8f0] border border-[#e3c16f]/45 font-semibold text-[15px] disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer rounded-[3px]"
                         >
                           {isTr ? 'Gönder' : 'Send'}
                         </button>
                         {anonSavedToast && (
-                          <span className="text-[14px] text-[#c8a85b]">
+                          <span className="text-[14px] text-[#e3c16f]">
                             {isTr ? 'Notun bırakıldı ✓' : 'Note saved ✓'}
                           </span>
                         )}
@@ -553,15 +611,18 @@ export const ComponentModal: React.FC<ComponentModalProps> = ({
                     </p>
 
                     {anonMessages.length > 0 && (
-                      <div className="space-y-2.5 pt-2 border-t border-[#262e29]">
+                      <div className="space-y-2.5 pt-2 border-t border-[#2b3631]">
                         <SectionHeading>{isTr ? 'Son Bırakılan Notlar' : 'Recent Notes'}</SectionHeading>
                         {anonMessages.map((msg) => (
                           <div
                             key={msg.id}
-                            className="p-3 rounded-[3px] bg-[#171b18] border border-[#28302b] space-y-1"
+                            className="p-3 rounded-[3px] bg-[#161c19] border border-[#2f3b35] space-y-1"
                           >
                             <div className="flex items-center justify-between gap-2 text-[12.5px]">
-                              <span className="text-[#c8a85b] font-semibold">{msg.alias}</span>
+                              <span className="text-[#e3c16f] font-semibold flex items-center gap-1.5">
+                                <span className="text-[11px] text-[#cfe7fb]" aria-hidden="true">❄</span>
+                                <span>{msg.alias}</span>
+                              </span>
                               <div className="flex items-center gap-2 text-[#7a847e]">
                                 <span>{msg.createdAt}</span>
                                 <button

@@ -177,8 +177,11 @@ export const PcbSilkscreenLabels: React.FC<{ lang: Language }> = ({ lang }) => {
    Exact position: x: 102, y: 76, w: 240, h: 222
    ============================================================================ */
 export const BlowerFanModule: React.FC<
-  SharedModuleProps & { fanRpmMode: 'idle' | 'boost' | 'turbo' }
-> = ({ active, hovered, onSelect, onHover, fanRpmMode, lang }) => {
+  SharedModuleProps & {
+    fanRpmMode: 'idle' | 'boost' | 'turbo';
+    fanSpeedRef?: React.MutableRefObject<number>;
+  }
+> = ({ active, hovered, onSelect, onHover, fanRpmMode, lang, fanSpeedRef }) => {
   const isEjected = active === 'fan';
   const isHovered = hovered === 'fan';
   const rotorImgRef = React.useRef<HTMLImageElement>(null);
@@ -188,6 +191,11 @@ export const BlowerFanModule: React.FC<
   const reattachStartRef = React.useRef<number | null>(null);
   const isEjectedRef = React.useRef(isEjected);
   const rpmModeRef = React.useRef(fanRpmMode);
+  const speedOutRef = React.useRef(fanSpeedRef);
+
+  React.useEffect(() => {
+    speedOutRef.current = fanSpeedRef;
+  }, [fanSpeedRef]);
 
   React.useEffect(() => {
     rpmModeRef.current = fanRpmMode;
@@ -231,6 +239,9 @@ export const BlowerFanModule: React.FC<
       }
 
       angleRef.current = (angleRef.current + omegaRef.current * dt) % (Math.PI * 200);
+      if (speedOutRef.current) {
+        speedOutRef.current.current = isEjectedRef.current ? 0 : Math.min(1.4, omegaRef.current / 14);
+      }
       if (rotorImgRef.current) {
         rotorImgRef.current.style.transform = `rotate(${-angleRef.current.toFixed(4)}rad)`;
       }

@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { motion, AnimatePresence } from 'motion/react';
 import type { ComponentId, Language } from '../data/portfolioData';
 import { soundEngine } from '../utils/soundEngine';
+import { COMPONENT_SNOW_BOXES } from './WinterOverlay';
 import {
   buildAstroRobot,
   createNeutralStudioEnvMap,
@@ -18,7 +19,38 @@ interface AstroMascotProps {
   lang: Language;
   bootCycle: number;
   boardScale: number;
+  addFootprintRef?: React.MutableRefObject<((x: number, y: number, yaw: number, isLeft: boolean) => void) | null>;
+  onBlowSnow?: (target: ComponentId, dirX: number, dirY: number) => void;
+  clearedSnowRef?: React.MutableRefObject<Set<ComponentId>>;
+  fanSpeedRef?: React.MutableRefObject<number>;
 }
+
+const createBreathTexture = (): THREE.CanvasTexture => {
+  const c = document.createElement('canvas');
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext('2d')!;
+  const lobes = [
+    { x: 64, y: 64, r: 44, a: 0.96 },
+    { x: 46, y: 58, r: 30, a: 0.68 },
+    { x: 82, y: 60, r: 28, a: 0.64 },
+    { x: 62, y: 46, r: 26, a: 0.56 },
+    { x: 66, y: 80, r: 24, a: 0.48 },
+  ];
+  for (const l of lobes) {
+    const grad = ctx.createRadialGradient(l.x, l.y, 2, l.x, l.y, l.r);
+    grad.addColorStop(0, `rgba(250, 254, 255, ${l.a})`);
+    grad.addColorStop(0.45, `rgba(214, 238, 255, ${l.a * 0.55})`);
+    grad.addColorStop(1, 'rgba(195, 230, 255, 0)');
+    ctx.fillStyle = grad;
+    ctx.beginPath();
+    ctx.arc(l.x, l.y, l.r, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+};
 
 type RobotPhase =
   | 'intro_fall'
@@ -41,9 +73,11 @@ type RobotPhase =
   | 'grabbed'
   | 'thrown_air'
   | 'head_bonk_bounce'
+  | 'fan_tornado'
   | 'slap_recoil'
   | 'knockback_slide'
   | 'run_to_part'
+  | 'blow_snow'
   | 'ram_clip1'
   | 'ram_run_clip2'
   | 'ram_clip2_pull'
@@ -119,6 +153,10 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
   lang,
   bootCycle,
   boardScale,
+  addFootprintRef,
+  onBlowSnow,
+  clearedSnowRef,
+  fanSpeedRef,
 }) => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const mountRef = useRef<HTMLDivElement>(null);
@@ -128,6 +166,22 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
   const onWallShakeRef = useRef(onWallShake);
   const scaleRef = useRef(boardScale);
   const langRef = useRef(lang);
+  const footprintRef = useRef(addFootprintRef);
+  const onBlowSnowRef = useRef(onBlowSnow);
+  const clearedRef = useRef(clearedSnowRef);
+  const fanSpeedOutRef = useRef(fanSpeedRef);
+  useEffect(() => {
+    footprintRef.current = addFootprintRef;
+  }, [addFootprintRef]);
+  useEffect(() => {
+    onBlowSnowRef.current = onBlowSnow;
+  }, [onBlowSnow]);
+  useEffect(() => {
+    clearedRef.current = clearedSnowRef;
+  }, [clearedSnowRef]);
+  useEffect(() => {
+    fanSpeedOutRef.current = fanSpeedRef;
+  }, [fanSpeedRef]);
 
   // Petting gesture tracker (hovering back-and-forth over robot's head without pressing mouse!)
   const petTrackerRef = useRef({
@@ -197,7 +251,11 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
       powerPreference: 'high-performance',
     });
     renderer.setSize(width, height);
-    renderer.setPixelRatio(Math.min(Math.max(window.devicePixelRatio || 2, 2) * 1.5, 3));
+    renderer.setPixelRatio(
+      window.innerWidth < 768
+        ? Math.min(window.devicePixelRatio || 1, 2)
+        : Math.min(Math.max(window.devicePixelRatio || 2, 2) * 1.5, 3)
+    );
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.08;
     container.innerHTML = '';
@@ -262,6 +320,33 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
     scene.add(shockRing);
 
     const sparks: { mesh: THREE.Mesh; vx: number; vy: number; vz: number }[] = [];
+
+    // 3D Cold Breath Vapor Puff Pool (15 sprites — disposed cleanly on unmount)
+    const breathTex = createBreathTexture();
+    const breathPool: {
+      sprite: THREE.Sprite;
+      mat: THREE.SpriteMaterial;
+      age: number;
+      life: number;
+      active: boolean;
+      vx: number;
+      vy: number;
+      vz: number;
+    }[] = Array.from({ length: 15 }, () => {
+      const mat = new THREE.SpriteMaterial({
+        map: breathTex,
+        transparent: true,
+        opacity: 0,
+        depthWrite: false,
+      });
+      const sprite = new THREE.Sprite(mat);
+      sprite.visible = false;
+      scene.add(sprite);
+      return { sprite, mat, age: 0, life: 1.7, active: false, vx: 0, vy: 0.58, vz: 0 };
+    });
+    const breathOrigin = new THREE.Vector3();
+    let breathCursor = 0;
+    let nextBreathAt = 1.9 + Math.random() * 0.7;
     const sparkGeo = new THREE.SphereGeometry(0.055, 14, 14);
     for (let i = 0; i < 6; i++) {
       const a = (i / 6) * Math.PI * 2 + 0.35;
@@ -319,7 +404,10 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
     let pauseTimer = 0.4;
     let facingYaw = 0;
     let walkCycle = 0;
+    let lastStepHalf = 0;
     let fanLift = 0;
+    let tornadoAngle = 0;
+    let fanTornadoCooldownUntil = -999;
     let nextBlink = 4.0;
     let bubbleTimer: number | null = null;
     let lastFanTalkAt = -999;
@@ -339,6 +427,8 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
     let taskTarget: ComponentId | null = null;
     let unlockNotified = false;
     let partPriedNotified = false;
+    let blowTriggered = false;
+    let blowBurstTimer = 0;
 
     const pickLine = <T,>(lines: readonly T[]): T =>
       lines[Math.floor(Math.random() * lines.length)];
@@ -360,7 +450,28 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
     // 3D camera projection puts the robot's visual boots ~28px ABOVE posY on the board
     const isVisualFootOnSpinningFan = (x: number, y: number, extraR = 0) =>
       activeRef.current !== 'fan' &&
+      (fanSpeedOutRef.current?.current ?? 1) >= 0.55 &&
       Math.hypot(x - FAN_ROTOR_CX, y - 28 - FAN_ROTOR_CY) <= FAN_ROTOR_R + extraR;
+
+    const enterFanTornado = (startX: number, startY: number) => {
+      tornadoAngle = Math.atan2(startY - 28 - FAN_ROTOR_CY, startX - FAN_ROTOR_CX);
+      velX = 0;
+      velYBoard = 0;
+      velZ = 0;
+      isGentleDrop = false;
+      fromHeadBonk = false;
+      fanLift = 0;
+      pauseTimer = 0;
+      setIsSleeping(false);
+      const line = pickLine([
+        ['Aaa, kar fırtınası!', 'Whoa, snow tornado!'],
+        ['Beni döndürüyor!', 'Spinning out!'],
+        ['Şapkam uçacak!', 'Hold my Santa hat!'],
+      ] as const);
+      showBubble(line[0], line[1], 1900, true);
+      soundEngine.playTornadoWhoosh();
+      setPhase('fan_tornado');
+    };
 
     const shortestAngleDelta = (from: number, to: number) => {
       let diff = ((to - from + Math.PI) % (Math.PI * 2)) - Math.PI;
@@ -385,6 +496,10 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
       }
       if (next !== 'roaming' && next !== 'run_to_part') {
         fanLift = 0;
+      }
+      if (next === 'blow_snow') {
+        blowTriggered = false;
+        blowBurstTimer = 0;
       }
     };
 
@@ -500,6 +615,7 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
           phase === 'grabbed' ||
           phase === 'thrown_air' ||
           phase === 'head_bonk_bounce' ||
+          phase === 'fan_tornado' ||
           phase === 'knockback_slide' ||
           phase === 'splat_lying' ||
           phase === 'pushup_recover' ||
@@ -580,6 +696,7 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
           phase === 'grabbed' ||
           phase === 'thrown_air' ||
           phase === 'head_bonk_bounce' ||
+          phase === 'fan_tornado' ||
           phase === 'knockback_slide' ||
           phase === 'splat_lying' ||
           phase === 'pushup_recover' ||
@@ -842,17 +959,10 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
           if (p >= 1) {
             if (isIntroSequence) {
               setPhase('intro_stunned');
-            } else if (isVisualFootOnSpinningFan(posX, posY)) {
-              fanLift = 1;
-              pauseTimer = 0;
-              const exitIdx = ROAM_WAYPOINTS.findIndex(
-                (wp) =>
-                  Math.hypot(wp.x - FAN_ROTOR_CX, wp.y - FAN_ROTOR_CY) > 150 &&
-                  Math.hypot(wp.x - posX, wp.y - posY) > 140
-              );
-              if (exitIdx >= 0) wpIndex = exitIdx;
-              phase = 'roaming';
-              phaseTime = 0;
+            } else if (taskTarget !== null) {
+              setPhase('run_to_part');
+            } else if (totalTime >= fanTornadoCooldownUntil && isVisualFootOnSpinningFan(posX, posY)) {
+              enterFanTornado(posX, posY);
             } else {
               pauseTimer = 0.85;
               setPhase('roaming');
@@ -1215,44 +1325,14 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
           velYBoard *= Math.pow(0.92, dt * 4);
           updateWrapperTransform(nextX, nextY);
 
-          // Catch the mascot in mid-air if dropped onto the spinning blower fan!
+          // Catch the mascot in the blizzard snow tornado if dropped onto the spinning blower fan!
           if (
+            totalTime >= fanTornadoCooldownUntil &&
             (isVisualFootOnSpinningFan(nextX, nextY, 8) || isVisualFootOnSpinningFan(nextX, nextY - 52, 8)) &&
             liftY <= 1.65 &&
             velZ <= 0.8
           ) {
-            velX = 0;
-            velYBoard = 0;
-            velZ = 0;
-            liftY = 0;
-            isGentleDrop = false;
-            fanLift = 1;
-            pauseTimer = 0;
-            const exitIdx = ROAM_WAYPOINTS.findIndex(
-              (wp) =>
-                Math.hypot(wp.x - FAN_ROTOR_CX, wp.y - FAN_ROTOR_CY) > 150 &&
-                Math.hypot(wp.x - nextX, wp.y - nextY) > 140
-            );
-            if (exitIdx >= 0) wpIndex = exitIdx;
-            leftElbow.rotation.set(0, 0, 0);
-            rightElbow.rotation.set(0, 0, 0);
-            leftArm.position.set(-0.465, 0.875, 0);
-            rightArm.position.set(0.465, 0.875, 0);
-            bodyGroup.position.set(0, 0, 0);
-            screwdriver.visible = false;
-            icPuller.visible = false;
-            setIsSleeping(false);
-            if (totalTime - lastFanTalkAt > 8) {
-              lastFanTalkAt = totalTime;
-              const line = pickLine([
-                ['Oh, serinmiş!', 'Nice breeze!'],
-                ['Rüzgâr iyi esti.', 'Good catch!'],
-                ['Buradan uçmak daha kolay.', 'Flying beats walking.'],
-              ] as const);
-              showBubble(line[0], line[1], 2200);
-            }
-            phase = 'roaming';
-            phaseTime = 0;
+            enterFanTornado(nextX, nextY);
             break;
           }
 
@@ -1377,6 +1457,51 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
           break;
         }
 
+        /* 9C. BLIZZARD SNOW TORNADO SPIN -> HIGH FLING TOWARD BOARD CENTER-RIGHT! */
+        case 'fan_tornado': {
+          const dur = 1.65;
+          const p = Math.min(1, phaseTime / dur);
+          tornadoAngle -= dt * (11.5 + 4.5 * p);
+          const radius = 22 + 44 * p;
+          const tx = FAN_ROTOR_CX + Math.cos(tornadoAngle) * radius;
+          const ty = FAN_ROTOR_CY + 28 + Math.sin(tornadoAngle) * radius * 0.72;
+          updateWrapperTransform(tx, ty);
+
+          liftY = 0.25 + 1.95 * Math.pow(p, 0.85);
+          root.position.y = liftY;
+          bodyGroup.scale.set(1, 1, 1);
+          bodyGroup.rotation.y += dt * 16.5;
+          bodyGroup.rotation.x = 0.34;
+          bodyGroup.rotation.z = 0.52 * Math.sin(phaseTime * 8) + 0.32;
+          headPivot.rotation.set(-0.22, Math.sin(phaseTime * 14) * 0.22, 0.14);
+          antennaPivot.rotation.z = Math.sin(totalTime * 22) * 0.55;
+          leftArm.rotation.set(-0.4, 0, -2.35 + Math.sin(totalTime * 18) * 0.22);
+          rightArm.rotation.set(-0.4, 0, 2.35 - Math.sin(totalTime * 18) * 0.22);
+          leftLeg.rotation.set(0.42 + Math.sin(totalTime * 16) * 0.32, 0, -0.18);
+          rightLeg.rotation.set(-0.36 - Math.sin(totalTime * 16) * 0.32, 0, 0.18);
+          contactShadow.scale.setScalar(0.5 + 0.2 * (1 - p));
+          shadowMat.opacity = 0.22;
+          shockRing.scale.setScalar(0.9 + 0.4 * Math.sin(totalTime * 14));
+          ringMat.opacity = 0.32;
+          setMood(p < 0.65 ? 'falling' : 'shaking');
+
+          if (p >= 1) {
+            fanTornadoCooldownUntil = totalTime + 3.4;
+            velX = 560 + Math.random() * 240;
+            velYBoard = 40 + Math.random() * 220;
+            velZ = 2.35;
+            isGentleDrop = false;
+            fromHeadBonk = false;
+            hasBouncedHoriz = false;
+            ringMat.opacity = 0;
+            soundEngine.playRobotKnockback();
+            triggerSparks();
+            showBubble('Uçuyoruum!', 'Wheee!', 1800, true);
+            setPhase('thrown_air');
+          }
+          break;
+        }
+
         /* 10. SINGLE SLAP RECOIL */
         case 'slap_recoil': {
           const p = Math.min(1, phaseTime / 0.28);
@@ -1436,6 +1561,104 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
         }
 
         /* 12. SPRINT TO EXACT COMPONENT WORK SPOT */
+        case 'blow_snow': {
+          if (!taskTarget) {
+            setPhase('roaming');
+            break;
+          }
+          const cfg = PRY_CONFIG[taskTarget];
+          facingYaw += shortestAngleDelta(facingYaw, cfg.faceYaw) * Math.min(1, dt * 14);
+          root.position.y = 0;
+          contactShadow.scale.setScalar(1);
+          shadowMat.opacity = 0.8;
+          ringMat.opacity = 0;
+
+          if (phaseTime < 0.22) {
+            // Inhale: lean back, puff chest slightly, pull arms back
+            const p = phaseTime / 0.22;
+            bodyGroup.scale.set(1 + 0.06 * p, 1 + 0.04 * p, 1 + 0.06 * p);
+            bodyGroup.rotation.set(-0.14 * p, facingYaw, 0);
+            headPivot.rotation.set(-0.08 * p, 0, 0);
+            antennaPivot.rotation.z = 0.14 * p;
+            leftArm.rotation.set(0.18 * p, 0, -0.34 * p);
+            rightArm.rotation.set(0.18 * p, 0, 0.34 * p);
+            leftLeg.rotation.set(0, 0, 0);
+            rightLeg.rotation.set(0, 0, 0);
+            setMood('idle');
+          } else {
+            // Exhale gust: lean eagerly forward, blast snow off component!
+            const ex = Math.min(1, (phaseTime - 0.22) / 0.14);
+            bodyGroup.scale.set(1.06 - 0.06 * ex, 1.04 - 0.04 * ex, 1.06 - 0.06 * ex);
+            bodyGroup.rotation.set(0.26 * ex, facingYaw, 0);
+            headPivot.rotation.set(0.14 * ex, 0, 0);
+            antennaPivot.rotation.z = -0.28 * ex;
+            leftArm.rotation.set(-0.22 * ex, 0, -0.44 * ex);
+            rightArm.rotation.set(-0.22 * ex, 0, 0.44 * ex);
+            leftLeg.rotation.set(0.1 * ex, 0, 0);
+            rightLeg.rotation.set(-0.1 * ex, 0, 0);
+            setMood('waving');
+
+            if (!blowTriggered) {
+              blowTriggered = true;
+              const box = COMPONENT_SNOW_BOXES[taskTarget];
+              let dx = box ? box.cx - posX : Math.sin(cfg.faceYaw);
+              let dy = box ? box.cy - (posY - 28) : 0.15;
+              const mag = Math.hypot(dx, dy);
+              if (mag > 4) {
+                dx /= mag;
+                dy /= mag;
+              } else {
+                dx = Math.sin(cfg.faceYaw) || 1;
+                dy = 0.15;
+              }
+              onBlowSnowRef.current?.(taskTarget, dx, dy);
+              soundEngine.playBlowSnow();
+              showBubble('Püüff! Karlar gitsin.', 'Phew! Clearing snow.', 1500, true);
+            }
+
+            if (phaseTime <= 0.72) {
+              blowBurstTimer += dt;
+              if (blowBurstTimer >= 0.065) {
+                blowBurstTimer -= 0.065;
+                const p = breathPool[breathCursor % breathPool.length];
+                breathCursor += 1;
+                breathOrigin.set(
+                  (Math.random() - 0.5) * 0.1,
+                  0.31 + (Math.random() - 0.5) * 0.08,
+                  0.72
+                );
+                headPivot.localToWorld(breathOrigin);
+                const spd = 1.65;
+                p.sprite.position.copy(breathOrigin);
+                p.sprite.scale.setScalar(0.22);
+                p.mat.opacity = 0;
+                p.sprite.visible = true;
+                p.age = 0;
+                p.life = 0.85;
+                p.active = true;
+                p.vx = Math.sin(facingYaw) * spd + (Math.random() - 0.5) * 0.2;
+                p.vy = 0.08 + (Math.random() - 0.5) * 0.14;
+                p.vz = Math.cos(facingYaw) * spd + (Math.random() - 0.5) * 0.2;
+              }
+            }
+          }
+
+          if (phaseTime >= 0.85) {
+            bodyGroup.scale.set(1, 1, 1);
+            if (cfg.style === 'ram_pull') {
+              setPhase('ram_clip1');
+            } else {
+              if (cfg.style === 'screw_unscrew') {
+                soundEngine.playScrewTurn();
+              } else {
+                soundEngine.playRobotStrain();
+              }
+              setPhase('work_on_part');
+            }
+          }
+          break;
+        }
+
         case 'run_to_part': {
           if (!taskTarget) {
             setPhase('roaming');
@@ -1448,7 +1671,9 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
 
           if (dist < 14) {
             updateWrapperTransform(cfg.x, cfg.y);
-            if (cfg.style === 'ram_pull') {
+            if (!clearedRef.current?.current?.has(taskTarget)) {
+              setPhase('blow_snow');
+            } else if (cfg.style === 'ram_pull') {
               // RAM uses authentic 2-stage sequential latch release: Left Clip FIRST -> Dash -> Right Clip SECOND!
               setPhase('ram_clip1');
             } else {
@@ -1462,22 +1687,12 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
             break;
           }
 
-          const prevFanLiftRun = fanLift;
           const onSpinningFan = isVisualFootOnSpinningFan(posX, posY);
-          if (onSpinningFan) {
-            fanLift = Math.min(1, fanLift + dt * 5.6);
-            if (prevFanLiftRun < 0.2 && fanLift >= 0.2 && totalTime - lastFanTalkAt > 8) {
-              lastFanTalkAt = totalTime;
-              const line = pickLine([
-                ['Oh, serinmiş!', 'Nice breeze!'],
-                ['Rüzgâr iyi esti.', 'Good catch!'],
-                ['Buradan uçmak daha kolay.', 'Flying beats walking.'],
-              ] as const);
-              showBubble(line[0], line[1], 2100);
-            }
-          } else {
-            fanLift = Math.max(0, fanLift - dt * 4.5);
+          if (taskTarget !== 'fan' && totalTime >= fanTornadoCooldownUntil && onSpinningFan) {
+            enterFanTornado(posX, posY);
+            break;
           }
+          fanLift = 0;
 
           const sprintSpeed = 420;
           updateWrapperTransform(posX + (dx / dist) * sprintSpeed * dt, posY + (dy / dist) * sprintSpeed * dt);
@@ -1485,6 +1700,11 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
           facingYaw += shortestAngleDelta(facingYaw, targetYaw) * Math.min(1, dt * 14);
 
           walkCycle += dt * 17;
+          const runStepHalf = Math.floor(walkCycle / Math.PI);
+          if (runStepHalf !== lastStepHalf) {
+            lastStepHalf = runStepHalf;
+            footprintRef.current?.current?.(posX, posY - 28, facingYaw, runStepHalf % 2 === 0);
+          }
           const bounce = Math.abs(Math.sin(walkCycle)) * 0.18;
           const flyY = 1.35 + Math.sin(totalTime * 7.5) * 0.14;
           root.position.y = bounce * (1 - fanLift) + flyY * fanLift;
@@ -1786,23 +2006,12 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
             awakeTime += dt;
           }
 
-          const prevFanLift = fanLift;
           const onSpinningFan = isVisualFootOnSpinningFan(posX, posY);
-          if (onSpinningFan) {
-            fanLift = Math.min(1, fanLift + dt * 5.6);
-            pauseTimer = 0;
-            if (prevFanLift < 0.2 && fanLift >= 0.2 && totalTime - lastFanTalkAt > 8) {
-              lastFanTalkAt = totalTime;
-              const line = pickLine([
-                ['Oh, serinmiş!', 'Nice breeze!'],
-                ['Rüzgâr iyi esti.', 'Good catch!'],
-                ['Buradan uçmak daha kolay.', 'Flying beats walking.'],
-              ] as const);
-              showBubble(line[0], line[1], 2100);
-            }
-          } else {
-            fanLift = Math.max(0, fanLift - dt * 4.5);
+          if (totalTime >= fanTornadoCooldownUntil && onSpinningFan) {
+            enterFanTornado(posX, posY);
+            break;
           }
+          fanLift = 0;
 
           // Calm, grounded ambient observations while roaming (every 15-24s, never mid-air or during modal!)
           if (
@@ -1824,8 +2033,10 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
               showBubble('BIOS saati yerinde.', 'BIOS clock is steady.', 2600);
             } else {
               const line = pickLine([
+                ['Yeni yıl yaklaşıyor!', 'New Year is almost here!'],
+                ['Kar yağışı güzelmiş.', 'Nice snowfall today.'],
+                ['Şapkam sıcak tutuyor.', 'Santa hat keeps me warm.'],
                 ['Devrelerde sorun yok.', 'All traces look good.'],
-                ['Buralar sakin bugün.', 'Quiet around the board today.'],
                 ['Bir parça seç, sökeyim.', 'Pick a part and I’ll pull it.'],
               ] as const);
               showBubble(line[0], line[1], 2600);
@@ -1881,6 +2092,11 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
               facingYaw += shortestAngleDelta(facingYaw, targetYaw) * Math.min(1, dt * 7.5);
 
               walkCycle += dt * 10;
+              const roamStepHalf = Math.floor(walkCycle / Math.PI);
+              if (roamStepHalf !== lastStepHalf) {
+                lastStepHalf = roamStepHalf;
+                footprintRef.current?.current?.(posX, posY - 28, facingYaw, roamStepHalf % 2 === 0);
+              }
               const walkBounce = Math.abs(Math.sin(walkCycle)) * 0.12;
               const flyY = 1.28 + Math.sin(totalTime * 7.0) * 0.15;
               root.position.y = walkBounce * (1 - fanLift) + flyY * fanLift;
@@ -1958,6 +2174,60 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
         }
       }
 
+      // Update & spawn clearly visible 3-puff 3D cold breath vapor clouds in calm states
+      const isCalmBreathPhase =
+        phase === 'roaming' ||
+        phase === 'auto_sleep' ||
+        phase === 'auto_think' ||
+        phase === 'auto_wave' ||
+        phase === 'auto_salute' ||
+        phase === 'auto_shy' ||
+        phase === 'auto_grumpy';
+      if (isCalmBreathPhase && fanLift < 0.08 && totalTime >= nextBreathAt) {
+        nextBreathAt = totalTime + 1.9 + Math.random() * 0.7;
+        for (let k = 0; k < 3; k++) {
+          const p = breathPool[breathCursor % breathPool.length];
+          breathCursor += 1;
+          breathOrigin.set(
+            (Math.random() - 0.5) * 0.16,
+            0.31 + (Math.random() - 0.5) * 0.16,
+            0.72 + k * 0.06
+          );
+          headPivot.localToWorld(breathOrigin);
+          const speed = 0.45 + Math.random() * 0.23;
+          p.sprite.position.copy(breathOrigin);
+          p.sprite.scale.setScalar(0.24);
+          p.mat.opacity = 0;
+          p.sprite.visible = true;
+          p.age = -k * 0.09;
+          p.life = 1.6 + Math.random() * 0.25;
+          p.active = true;
+          p.vx = Math.sin(facingYaw) * speed + (Math.random() - 0.5) * 0.12;
+          p.vy = 0.52 + Math.random() * 0.2;
+          p.vz = Math.cos(facingYaw) * speed + (Math.random() - 0.5) * 0.12;
+        }
+      }
+
+      for (let i = 0; i < breathPool.length; i++) {
+        const p = breathPool[i];
+        if (!p.active) continue;
+        p.age += dt;
+        if (p.age < 0) continue;
+        const u = p.age / p.life;
+        if (u >= 1) {
+          p.active = false;
+          p.sprite.visible = false;
+          continue;
+        }
+        p.sprite.position.x += p.vx * dt;
+        p.sprite.position.y += p.vy * dt;
+        p.sprite.position.z += p.vz * dt;
+        const s = 0.24 + (0.86 - 0.24) * Math.pow(u, 0.85);
+        p.sprite.scale.setScalar(s);
+        const env = u < 0.14 ? u / 0.14 : Math.pow(1 - (u - 0.14) / 0.86, 1.15);
+        p.mat.opacity = env * 0.86;
+      }
+
       renderer.render(scene, camera);
     };
 
@@ -1969,6 +2239,11 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
         bubbleTimer = null;
       }
       cancelAnimationFrame(rafId);
+      breathPool.forEach((p) => {
+        scene.remove(p.sprite);
+        p.mat.dispose();
+      });
+      breathTex.dispose();
       robotRig.dispose();
       renderer.dispose();
       shadowTex.dispose();

@@ -3,6 +3,174 @@ import type { ComponentId } from '../data/portfolioData';
 class HardwareSoundEngine {
   private ctx: AudioContext | null = null;
   public enabled = true;
+  private ambientRunning = false;
+  private ambientGain: GainNode | null = null;
+  private ambientSource: AudioBufferSourceNode | null = null;
+  private ambientLfo: OscillatorNode | null = null;
+  private chimeTimer: number | null = null;
+
+  public setEnabled(next: boolean) {
+    this.enabled = next;
+    if (this.ambientGain && this.ctx) {
+      const now = this.ctx.currentTime;
+      this.ambientGain.gain.cancelScheduledValues(now);
+      this.ambientGain.gain.setTargetAtTime(next ? 0.018 : 0.0001, now, 0.25);
+    }
+  }
+
+  public startWinterAmbience() {
+    if (!this.enabled || this.ambientRunning) return;
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+
+    this.ambientRunning = true;
+
+    const src = ctx.createBufferSource();
+    src.buffer = this.createNoiseBuffer(ctx, 4.0);
+    src.loop = true;
+
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(340, ctx.currentTime);
+    filter.Q.setValueAtTime(1.6, ctx.currentTime);
+
+    const lfo = ctx.createOscillator();
+    const lfoGain = ctx.createGain();
+    lfo.type = 'sine';
+    lfo.frequency.setValueAtTime(0.14, ctx.currentTime);
+    lfoGain.gain.setValueAtTime(120, ctx.currentTime);
+    lfo.connect(lfoGain);
+    lfoGain.connect(filter.frequency);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, ctx.currentTime);
+    gain.gain.setTargetAtTime(0.018, ctx.currentTime, 0.9);
+
+    src.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    src.start();
+    lfo.start();
+
+    this.ambientSource = src;
+    this.ambientLfo = lfo;
+    this.ambientGain = gain;
+
+    const scheduleChime = () => {
+      const delayMs = (16 + Math.random() * 8) * 1000;
+      this.chimeTimer = window.setTimeout(() => {
+        this.playWinterChime();
+        if (this.ambientRunning) scheduleChime();
+      }, delayMs);
+    };
+    scheduleChime();
+  }
+
+  private playWinterChime() {
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+    const ctx = this.ctx;
+    const now = ctx.currentTime;
+    const notes = [1760, 2349.32, 2637.02];
+    notes.forEach((freq, i) => {
+      const t = now + i * 0.14;
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.setValueAtTime(freq, t);
+      gain.gain.setValueAtTime(0.0001, t);
+      gain.gain.linearRampToValueAtTime(0.007, t + 0.04);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t + 1.8);
+      osc.connect(gain);
+      gain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 1.9);
+    });
+  }
+
+  public playTornadoWhoosh() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    const noise = ctx.createBufferSource();
+    noise.buffer = this.createNoiseBuffer(ctx, 0.7);
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.frequency.setValueAtTime(420, now);
+    filter.frequency.exponentialRampToValueAtTime(1350, now + 0.28);
+    filter.frequency.exponentialRampToValueAtTime(580, now + 0.65);
+    filter.Q.setValueAtTime(2.6, now);
+
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0001, now);
+    gain.gain.linearRampToValueAtTime(0.11, now + 0.14);
+    gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.68);
+
+    noise.connect(filter);
+    filter.connect(gain);
+    gain.connect(ctx.destination);
+    noise.start(now);
+
+    [2637.02, 3135.96].forEach((freq, idx) => {
+      const t = now + 0.06 + idx * 0.08;
+      const osc = ctx.createOscillator();
+      const oGain = ctx.createGain();
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(freq, t);
+      oGain.gain.setValueAtTime(0.0001, t);
+      oGain.gain.linearRampToValueAtTime(0.014, t + 0.02);
+      oGain.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+      osc.connect(oGain);
+      oGain.connect(ctx.destination);
+      osc.start(t);
+      osc.stop(t + 0.36);
+    });
+  }
+
+  public playBlowSnow() {
+    const ctx = this.ensureContext();
+    if (!ctx) return;
+    const now = ctx.currentTime;
+
+    // Layer 1: Breath gust ("Fffffhhhh!")
+    const breath = ctx.createBufferSource();
+    breath.buffer = this.createNoiseBuffer(ctx, 0.62);
+    const bFilter = ctx.createBiquadFilter();
+    bFilter.type = 'bandpass';
+    bFilter.frequency.setValueAtTime(780, now);
+    bFilter.frequency.exponentialRampToValueAtTime(1480, now + 0.18);
+    bFilter.frequency.exponentialRampToValueAtTime(520, now + 0.58);
+    bFilter.Q.setValueAtTime(2.0, now);
+
+    const bGain = ctx.createGain();
+    bGain.gain.setValueAtTime(0.0001, now);
+    bGain.gain.linearRampToValueAtTime(0.095, now + 0.1);
+    bGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.6);
+
+    breath.connect(bFilter);
+    bFilter.connect(bGain);
+    bGain.connect(ctx.destination);
+    breath.start(now);
+
+    // Layer 2: Delicate powdery snow scatter rustle
+    const powder = ctx.createBufferSource();
+    powder.buffer = this.createNoiseBuffer(ctx, 0.55);
+    const pFilter = ctx.createBiquadFilter();
+    pFilter.type = 'bandpass';
+    pFilter.frequency.setValueAtTime(3400, now + 0.07);
+    pFilter.frequency.exponentialRampToValueAtTime(4800, now + 0.42);
+    pFilter.Q.setValueAtTime(1.4, now + 0.07);
+
+    const pGain = ctx.createGain();
+    pGain.gain.setValueAtTime(0.0001, now + 0.06);
+    pGain.gain.linearRampToValueAtTime(0.032, now + 0.16);
+    pGain.gain.exponentialRampToValueAtTime(0.0001, now + 0.58);
+
+    powder.connect(pFilter);
+    pFilter.connect(pGain);
+    pGain.connect(ctx.destination);
+    powder.start(now + 0.07);
+  }
 
   private ensureContext(): AudioContext | null {
     if (!this.enabled || typeof window === 'undefined') return null;

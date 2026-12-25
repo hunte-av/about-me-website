@@ -209,7 +209,11 @@ export const RobotStudio: React.FC<RobotStudioProps> = ({ onBack }) => {
       antialias: true,
       powerPreference: 'high-performance',
     });
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 2, 2.5));
+    renderer.setPixelRatio(
+      window.innerWidth < 768
+        ? Math.min(window.devicePixelRatio || 1, 2)
+        : Math.min(window.devicePixelRatio || 2, 2.5)
+    );
     renderer.setSize(container.clientWidth, container.clientHeight);
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.1;
@@ -836,9 +840,9 @@ export const RobotStudio: React.FC<RobotStudioProps> = ({ onBack }) => {
   };
 
   return (
-    <div className="w-screen h-screen bg-[#111513] text-[#eceee9] flex overflow-hidden select-none">
-      {/* Left: Full Interactive 3D Viewport */}
-      <div className="relative flex-1 min-w-0 h-full">
+    <div className="w-full h-[100dvh] bg-[#111513] text-[#eceee9] flex flex-col md:flex-row overflow-hidden select-none">
+      {/* Left/Top: Full Interactive 3D Viewport */}
+      <div className="relative flex-1 min-w-0 min-h-0 h-full">
         <div
           ref={mountRef}
           onPointerDown={handlePointerDown}
@@ -851,21 +855,21 @@ export const RobotStudio: React.FC<RobotStudioProps> = ({ onBack }) => {
         />
 
         {/* Top Bar Overlay */}
-        <div className="absolute top-4 left-4 right-4 flex items-center justify-between pointer-events-none">
-          <div className="flex items-center gap-3 pointer-events-auto">
+        <div className="absolute top-3 left-3 right-3 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+          <div className="flex items-center gap-2 pointer-events-auto">
             <button
               type="button"
               onClick={onBack}
-              className="px-3.5 py-1.5 rounded-md bg-[#181d1a]/90 border border-[#2d3832] text-[13px] text-[#e4e8e5] hover:border-[#c8a85b] hover:text-[#f0d58c] transition-colors cursor-pointer"
+              className="px-3 py-1.5 rounded-md bg-[#181d1a]/90 border border-[#2d3832] text-[12px] sm:text-[13px] text-[#e4e8e5] hover:border-[#c8a85b] hover:text-[#f0d58c] transition-colors cursor-pointer"
             >
               ← Anakarta Dön
             </button>
-            <div className="px-3 py-1.5 rounded-md bg-[#181d1a]/80 border border-[#26302a] text-[12px] text-[#a5afa9] font-mono-tech">
+            <div className="hidden sm:block px-3 py-1.5 rounded-md bg-[#181d1a]/80 border border-[#26302a] text-[12px] text-[#a5afa9] font-mono-tech">
               3D ROBOT ATÖLYESİ · Sürükle: Döndür · Tekerlek: Yakınlaştır
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 pointer-events-auto">
+          <div className="flex flex-wrap items-center gap-1 pointer-events-auto">
             {[
               { label: 'Ön', fn: () => setCameraPreset(0, 1.36, 4.9, 1.06) },
               { label: 'Arka', fn: () => setCameraPreset(Math.PI, 1.36, 4.9, 1.06) },
@@ -878,7 +882,7 @@ export const RobotStudio: React.FC<RobotStudioProps> = ({ onBack }) => {
                 key={btn.label}
                 type="button"
                 onClick={btn.fn}
-                className="px-2.5 py-1 rounded bg-[#181d1a]/90 border border-[#2a342e] text-[12px] text-[#d3dad5] hover:border-[#c8a85b] hover:text-[#f0d58c] transition-colors cursor-pointer"
+                className="px-2 py-1 rounded bg-[#181d1a]/90 border border-[#2a342e] text-[11px] sm:text-[12px] text-[#d3dad5] hover:border-[#c8a85b] hover:text-[#f0d58c] transition-colors cursor-pointer"
               >
                 {btn.label}
               </button>
@@ -887,8 +891,8 @@ export const RobotStudio: React.FC<RobotStudioProps> = ({ onBack }) => {
         </div>
       </div>
 
-      {/* Right: Studio Inspector Controls */}
-      <aside className="w-[300px] shrink-0 h-full bg-[#151917] border-l border-[#252f29] p-5 flex flex-col gap-5 overflow-y-auto no-scrollbar">
+      {/* Right/Bottom: Studio Inspector Controls */}
+      <aside className="w-full md:w-[300px] shrink-0 h-[44dvh] md:h-full bg-[#151917] border-t md:border-t-0 md:border-l border-[#252f29] p-3.5 md:p-5 flex flex-col gap-4 md:gap-5 overflow-y-auto no-scrollbar touch-scroll">
         <div>
           <h2 className="text-[16px] font-semibold text-[#f4f5f2] tracking-tight">
             Maskot 3D İnceleme

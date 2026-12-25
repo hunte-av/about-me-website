@@ -20,10 +20,21 @@ import {
 import { AstroMascot } from './components/AstroMascot';
 import { RobotStudio } from './components/RobotStudio';
 import { ComponentModal } from './components/ComponentModal';
+import {
+  ViewportSnowfall,
+  BoardSnowLayer,
+  SnowBurstLayer,
+  FanSnowTornado,
+  BoardFairyLights,
+  BoardFootprints,
+  type SnowComponentState,
+} from './components/WinterOverlay';
 import { soundEngine } from './utils/soundEngine';
 
 const BOARD_W = 1344;
 const BOARD_H = 756;
+const BOARD_VIS_W = 1315;
+const BOARD_VIS_H = 734;
 
 export function App() {
   const [active, setActive] = useState<ComponentId | null>(null);
@@ -38,6 +49,7 @@ export function App() {
   const [bootCycle, setBootCycle] = useState(0);
   const [isShaking, setIsShaking] = useState(false);
   const [scale, setScale] = useState(1);
+  const [isMobilePortrait, setIsMobilePortrait] = useState(false);
   const [studioMode, setStudioMode] = useState<boolean>(() => {
     const params = new URLSearchParams(window.location.search);
     return params.get('studio') === '1' || window.location.hash === '#studio';
@@ -54,28 +66,45 @@ export function App() {
   }, []);
 
   const stageRef = useRef<HTMLDivElement>(null);
+  const addFootprintRef = useRef<((x: number, y: number, yaw: number, isLeft: boolean) => void) | null>(null);
+  const triggerSnowBurstRef = useRef<((id: ComponentId, dirX: number, dirY: number) => void) | null>(null);
+  const clearedSnowRef = useRef<Set<ComponentId>>(new Set());
+  const refrostTimersRef = useRef<Partial<Record<ComponentId, number>>>({});
+  const fanSpeedRef = useRef<number>(1);
+  const [snowState, setSnowState] = useState<Partial<Record<ComponentId, SnowComponentState>>>({});
   const data = PORTFOLIO_BY_LANG[lang];
 
   const mouseX = useMotionValue(0);
   const mouseY = useMotionValue(0);
   const smoothX = useSpring(mouseX, { stiffness: 120, damping: 24 });
   const smoothY = useSpring(mouseY, { stiffness: 120, damping: 24 });
-  const rotateY = useTransform(smoothX, [-0.5, 0.5], [-1.5, 1.5]);
-  const rotateX = useTransform(smoothY, [-0.5, 0.5], [1.5, -1.5]);
+  const rotateY = useTransform(smoothX, [-0.5, 0.5], [-0.8, 0.8]);
+  const rotateX = useTransform(smoothY, [-0.5, 0.5], [0.8, -0.8]);
 
   useEffect(() => {
     const computeScale = () => {
-      const padX = window.innerWidth < 768 ? 10 : 28;
-      const padY = window.innerHeight < 640 ? 12 : 24;
-      const availW = Math.max(320, window.innerWidth - padX * 2);
-      const availH = Math.max(220, window.innerHeight - padY * 2);
-      const nextScale = Math.min(availW / BOARD_W, availH / BOARD_H, 1.32);
-      setScale(nextScale);
+      const vw = window.visualViewport?.width ?? window.innerWidth;
+      const vh = window.visualViewport?.height ?? window.innerHeight;
+      const portrait = vw < 768 && vh > vw * 1.05;
+      setIsMobilePortrait(portrait);
+      if (portrait) {
+        const availW = Math.max(280, vw - 10);
+        const availH = Math.max(180, vh - 222);
+        setScale(Math.min(availW / BOARD_VIS_W, availH / BOARD_VIS_H, 1.0));
+      } else {
+        setScale(Math.min(vw / BOARD_VIS_W, vh / BOARD_VIS_H, 2.6));
+      }
     };
 
     computeScale();
     window.addEventListener('resize', computeScale);
-    return () => window.removeEventListener('resize', computeScale);
+    window.addEventListener('orientationchange', computeScale);
+    window.visualViewport?.addEventListener('resize', computeScale);
+    return () => {
+      window.removeEventListener('resize', computeScale);
+      window.removeEventListener('orientationchange', computeScale);
+      window.visualViewport?.removeEventListener('resize', computeScale);
+    };
   }, []);
 
   useEffect(() => {
@@ -84,18 +113,71 @@ export function App() {
   }, [bootCycle]);
 
   useEffect(() => {
-    soundEngine.enabled = soundEnabled;
+    soundEngine.setEnabled(soundEnabled);
   }, [soundEnabled]);
+
+  // Start subtle winter breeze ambience on the first user gesture
+  useEffect(() => {
+    const unlock = () => {
+      soundEngine.startWinterAmbience();
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+    window.addEventListener('pointerdown', unlock, { passive: true });
+    window.addEventListener('keydown', unlock);
+    return () => {
+      window.removeEventListener('pointerdown', unlock);
+      window.removeEventListener('keydown', unlock);
+    };
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      Object.values(refrostTimersRef.current).forEach((t) => {
+        if (t !== undefined) window.clearTimeout(t);
+      });
+    };
+  }, []);
+
+  const scheduleRefrost = useCallback((id: ComponentId) => {
+    const existing = refrostTimersRef.current[id];
+    if (existing !== undefined) window.clearTimeout(existing);
+    refrostTimersRef.current[id] = window.setTimeout(() => {
+      clearedSnowRef.current.delete(id);
+      setSnowState((prev) => ({
+        ...prev,
+        [id]: { status: 'intact', dx: 0, dy: 0 },
+      }));
+      delete refrostTimersRef.current[id];
+    }, 2500);
+  }, []);
+
+  const handleBlowSnow = useCallback((id: ComponentId, dirX: number, dirY: number) => {
+    const existing = refrostTimersRef.current[id];
+    if (existing !== undefined) {
+      window.clearTimeout(existing);
+      delete refrostTimersRef.current[id];
+    }
+    clearedSnowRef.current.add(id);
+    setSnowState((prev) => ({
+      ...prev,
+      [id]: { status: 'blowing', dx: dirX, dy: dirY },
+    }));
+    triggerSnowBurstRef.current?.(id, dirX, dirY);
+  }, []);
 
   const handleClose = useCallback(() => {
     setPendingTarget(null);
     setUnlockingTarget(null);
     setUnlockStage(0);
     setActive((prev) => {
-      if (prev) soundEngine.playSnapBack(prev);
+      if (prev) {
+        soundEngine.playSnapBack(prev);
+        scheduleRefrost(prev);
+      }
       return null;
     });
-  }, []);
+  }, [scheduleRefrost]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -111,6 +193,7 @@ export function App() {
     (id: ComponentId) => {
       if (active === id) {
         soundEngine.playSnapBack(id);
+        scheduleRefrost(id);
         setActive(null);
         setPendingTarget(null);
         setUnlockingTarget(null);
@@ -119,6 +202,7 @@ export function App() {
       }
       if (active !== null) {
         soundEngine.playSnapBack(active);
+        scheduleRefrost(active);
         soundEngine.playEject(id);
         setActive(id);
         return;
@@ -127,7 +211,7 @@ export function App() {
       setUnlockStage(0);
       setPendingTarget(id);
     },
-    [active]
+    [active, scheduleRefrost]
   );
 
   // Triggered LIVE while the robot is turning the screwdriver / opening RAM clip 1 -> clip 2 / lifting CPU lever!
@@ -165,8 +249,11 @@ export function App() {
   const handleToggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
       const next = !prev;
-      soundEngine.enabled = next;
-      if (next) soundEngine.playDipSwitch();
+      soundEngine.setEnabled(next);
+      if (next) {
+        soundEngine.playDipSwitch();
+        soundEngine.startWinterAmbience();
+      }
       return next;
     });
   }, []);
@@ -182,7 +269,7 @@ export function App() {
   }, []);
 
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
-    if (active) {
+    if (e.pointerType === 'touch' || active) {
       mouseX.set(0);
       mouseY.set(0);
       return;
@@ -223,26 +310,35 @@ export function App() {
       ref={stageRef}
       onPointerMove={handlePointerMove}
       onPointerLeave={handlePointerLeave}
-      className="relative w-screen h-screen overflow-hidden flex items-center justify-center select-none bg-[#090c0b]"
+      className="relative w-full h-[100dvh] overflow-hidden flex flex-col items-center justify-center select-none bg-[#091712]"
       style={{ perspective: '1800px' }}
     >
-      {/* Discreet 3D Robot Studio Switcher */}
+      {/* Discreet 3D Robot Studio Switcher (Safe-Area Aware) */}
       <button
         type="button"
         onClick={openStudio}
-        className="fixed top-3.5 right-4 z-50 px-3 py-1.5 rounded-md bg-[#141916]/90 border border-[#2a352f] text-[12px] text-[#cfd6d1] hover:border-[#c8a85b] hover:text-[#f0d58c] transition-colors cursor-pointer font-mono-tech"
+        className="fixed z-50 px-2.5 sm:px-3 py-1.5 rounded-md bg-[#141916]/90 border border-[#2a352f] text-[11px] sm:text-[12px] text-[#cfd6d1] hover:border-[#c8a85b] hover:text-[#f0d58c] transition-colors cursor-pointer font-mono-tech"
+        style={{
+          top: 'max(12px, env(safe-area-inset-top))',
+          right: 'max(12px, env(safe-area-inset-right))',
+        }}
       >
         3D Robot Atölyesi
       </button>
-      {/* Clean Studio Workbench Ambient Lighting */}
+      {/* Cohesive Deep Emerald-Pine Winter Desk Ambient Lighting */}
       <div
         className="pointer-events-none fixed inset-0"
         style={{
           background:
-            'radial-gradient(ellipse 70% 62% at 50% 48%, rgba(36, 122, 78, 0.15) 0%, rgba(5, 8, 7, 0.94) 76%)',
+            'radial-gradient(ellipse 78% 68% at 50% 48%, rgba(38, 128, 86, 0.24) 0%, rgba(11, 27, 22, 0.94) 56%, rgba(7, 17, 23, 0.99) 100%)',
         }}
       />
 
+      {/* Full-Viewport Multi-Depth Parallax Snowfall */}
+      <ViewportSnowfall />
+
+      {/* Centered upper stage wrapper (reserves clean area above portrait mobile dock!) */}
+      <div className={`relative z-10 w-full flex items-center justify-center ${isMobilePortrait ? 'flex-1 min-h-0 pt-12 pb-2' : 'h-full'}`}>
       {/* SCALED 1344x756 PURE MOTHERBOARD STAGE WITH REAL WALL-IMPACT SHAKE (NO REMOUNT!) */}
       <motion.div
         animate={isShaking ? { x: [0, -8, 7, -5, 3, 0], y: [0, 4, -4, 2, 0] } : { x: 0, y: 0 }}
@@ -261,15 +357,16 @@ export function App() {
             minHeight: BOARD_H,
             flexShrink: 0,
             scale,
+            y: -11 * scale,
             rotateX: active ? 0 : rotateX,
             rotateY: active ? 0 : rotateY,
           }}
           className="relative shrink-0 overflow-visible bg-transparent"
         >
-          {/* Base Approved Semi-Realistic Green FR-4 Motherboard (Transparent PNG edges) */}
+          {/* Pixel-Identical Winter FR-4 Motherboard Base (1-to-1 with Reference Photo) */}
           <img
-            src="/assets/motherboard-base.png?v=20261225d"
-            alt="Interactive 2.5D Green FR-4 Motherboard"
+            src="/assets/motherboard-winter-base.png?v=20261225w2"
+            alt="Interactive 2.5D Winter Green FR-4 Motherboard"
             draggable={false}
             className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
             style={{ filter: 'drop-shadow(0 30px 60px rgba(0, 0, 0, 0.92))' }}
@@ -277,6 +374,21 @@ export function App() {
 
           {/* Clean Matching PCB Silkscreen Labels */}
           <PcbSilkscreenLabels lang={lang} />
+
+          {/* Photorealistic Static Board Snow + Blowable Per-Component Snow */}
+          <BoardSnowLayer active={active} snowState={snowState} />
+
+          {/* Imperative Fading Mascot Boot Footprints */}
+          <BoardFootprints addStepRef={addFootprintRef} />
+
+          {/* On-Demand Blow-Away Flying Snow Particles */}
+          <SnowBurstLayer triggerBurstRef={triggerSnowBurstRef} />
+
+          {/* Cinematic Bokeh Holiday Fairy LED Lights along top & bottom rims */}
+          <BoardFairyLights />
+
+          {/* Spinning Blower Fan Snow Blizzard Vortex (ramps smoothly with real fan speed!) */}
+          <FanSnowTornado active={active !== 'fan'} fanSpeedRef={fanSpeedRef} />
 
           {/* Deep Focus Curtain: covers entire visible viewport behind active showcase (no bright USB ports sticking out!) */}
           <div
@@ -296,6 +408,7 @@ export function App() {
             onHover={handleHover}
             lang={lang}
             fanRpmMode={effectiveFanMode}
+            fanSpeedRef={fanSpeedRef}
           />
 
           <DipAndPostModule
@@ -393,6 +506,10 @@ export function App() {
             lang={lang}
             bootCycle={bootCycle}
             boardScale={scale}
+            addFootprintRef={addFootprintRef}
+            onBlowSnow={handleBlowSnow}
+            clearedSnowRef={clearedSnowRef}
+            fanSpeedRef={fanSpeedRef}
           />
 
           {/* BIOS POST Power-On Energy Sweep */}
@@ -424,8 +541,76 @@ export function App() {
           </AnimatePresence>
         </motion.div>
       </motion.div>
+      </div>
 
-      {/* Active Hardware Component Detail Sheet — ALWAYS on RIGHT & strictly <= Motherboard Height */}
+      {/* Portrait Mobile Quick-Access Hardware Dock (Strictly hidden on desktop & landscape!) */}
+      {isMobilePortrait && !active && (
+        <nav
+          aria-label={lang === 'tr' ? 'Hızlı Donanım Menüsü' : 'Quick Hardware Dock'}
+          className="relative z-40 w-full shrink-0 px-3 pt-2 bg-[#0a1712]/90 backdrop-blur-md border-t border-emerald-400/15"
+          style={{ paddingBottom: 'max(12px, env(safe-area-inset-bottom))' }}
+        >
+          <div className="flex items-center justify-between gap-2 mb-2">
+            <span className="text-[10.5px] font-mono-tech tracking-[0.06em] text-emerald-200/70">
+              {lang === 'tr' ? 'Yatay çevir → Tam ekran anakart' : 'Rotate → Full-screen board'}
+            </span>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleToggleLang}
+                className="px-2 py-0.5 rounded bg-[#14231c] border border-emerald-500/30 text-[10.5px] font-mono-tech text-[#e6ece8] cursor-pointer"
+              >
+                {lang.toUpperCase()}
+              </button>
+              <button
+                type="button"
+                onClick={handleToggleSound}
+                className={`px-2 py-0.5 rounded border text-[10.5px] font-mono-tech cursor-pointer ${
+                  soundEnabled
+                    ? 'bg-[#1f2e25] border-emerald-400/50 text-emerald-200'
+                    : 'bg-[#181515] border-rose-500/35 text-rose-300'
+                }`}
+              >
+                SFX
+              </button>
+            </div>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {(
+              [
+                ['cpu', lang === 'tr' ? 'Hakkımda' : 'About'],
+                ['ram-1', lang === 'tr' ? 'Birikimim' : 'Skills'],
+                ['ram-2', lang === 'tr' ? 'Hobilerim' : 'Hobbies'],
+                ['ssd', lang === 'tr' ? 'Projelerim' : 'Projects'],
+                ['bios', lang === 'tr' ? 'Deneyim' : 'Experience'],
+                ['cmos', lang === 'tr' ? 'Sertifikalar' : 'Certs'],
+                ['fan', lang === 'tr' ? 'Şu An' : 'Now'],
+                ['battery', lang === 'tr' ? 'Durum' : 'Status'],
+                ['io-anon', lang === 'tr' ? 'Not Bırak' : 'Note'],
+                ['io-email', 'Mail'],
+                ['io-github', 'GitHub'],
+                ['io-linkedin', 'LinkedIn'],
+                ['io-resume', 'Instagram'],
+              ] as [ComponentId, string][]
+            ).map(([id, label]) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => handleSelect(id)}
+                className={`px-2.5 py-1.5 rounded-md text-[11.5px] font-medium border transition-colors cursor-pointer ${
+                  pendingTarget === id
+                    ? 'bg-[#2a2417] border-[#c8a85b] text-[#f4dd99]'
+                    : 'bg-[#122019] border-[#26382e] text-[#dce4df] active:border-[#c8a85b]'
+                }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+        </nav>
+      )}
+
+      {/* Active Hardware Component Detail Sheet — RIGHT on Desktop, Centered Bottom Sheet on Mobile */}
       <ComponentModal
         active={active}
         onClose={handleClose}

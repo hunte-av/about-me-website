@@ -378,6 +378,22 @@ export function buildAstroRobot(
     metalness: 0.02,
     envMapIntensity: 0.08,
   });
+  const matSantaRed = new THREE.MeshPhysicalMaterial({
+    color: 0xc81e2b,
+    roughness: 0.78,
+    metalness: 0.04,
+    sheen: 0.6,
+    sheenColor: new THREE.Color(0xff7b86),
+    sheenRoughness: 0.75,
+  });
+  const matSantaFur = new THREE.MeshPhysicalMaterial({
+    color: 0xf6f8fc,
+    roughness: 0.92,
+    metalness: 0.0,
+    sheen: 0.5,
+    sheenColor: new THREE.Color(0xffffff),
+    sheenRoughness: 0.9,
+  });
   const matGlow = new THREE.MeshBasicMaterial({ color: 0x38bdf8 });
 
   const faceCanvas = document.createElement('canvas');
@@ -1014,58 +1030,83 @@ export function buildAstroRobot(
     earGroup.add(lowerTab);
   });
 
-  const crest = new THREE.Mesh(new THREE.CapsuleGeometry(0.075, 0.24, 24, 36), matBlue);
-  crest.rotation.x = Math.PI / 2 - 0.35;
-  crest.position.set(0, 1.0, -0.25);
-  headScaleGroup.add(crest);
+  // =========================================================================
+  // 8. PLUSH SCULPTED 3D SANTA HAT (Reuses antennaPivot so bounce works everywhere!)
+  // =========================================================================
+  const hatBrimGroup = new THREE.Group();
+  hatBrimGroup.position.set(0, 0.87, -0.05);
+  hatBrimGroup.rotation.set(-0.18, 0, -0.08);
+  headScaleGroup.add(hatBrimGroup);
 
+  // Core plush white fur brim torus
+  const brimTorus = new THREE.Mesh(
+    new THREE.TorusGeometry(0.51, 0.095, 24, 64),
+    matSantaFur
+  );
+  brimTorus.rotation.x = Math.PI / 2;
+  brimTorus.scale.set(1.06, 0.98, 1);
+  hatBrimGroup.add(brimTorus);
+
+  // 18 overlapping fluffy snow-white fur puffs around the brim ring
+  const puffCount = 18;
+  for (let i = 0; i < puffCount; i++) {
+    const theta = (i / puffCount) * Math.PI * 2;
+    const radVar = ((i * 17) % 5) * 0.0055 - 0.011;
+    const puff = new THREE.Mesh(
+      new THREE.SphereGeometry(0.096 + radVar, 16, 12),
+      matSantaFur
+    );
+    puff.position.set(
+      Math.cos(theta) * 0.54,
+      (((i * 13) % 3) - 1) * 0.012,
+      Math.sin(theta) * 0.5
+    );
+    hatBrimGroup.add(puff);
+  }
+
+  // Reposition antennaPivot to hat crown so ALL existing animations bounce the Santa hat naturally!
   const antennaPivot = new THREE.Group();
-  antennaPivot.position.set(0, 1.03, -0.18);
+  antennaPivot.rotation.order = 'XYZ';
+  antennaPivot.position.set(0, 0.87, -0.05);
+  antennaPivot.rotation.set(-0.18, 0, -0.08);
   headScaleGroup.add(antennaPivot);
 
-  // Stepped brushed-chrome spring base nut
-  const antBase = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.064, 0.056, 64), matChrome);
-  antBase.position.y = 0.02;
-  antennaPivot.add(antBase);
-
-  const antNut = new THREE.Mesh(new THREE.CylinderGeometry(0.036, 0.044, 0.024, 32), matJoint);
-  antNut.position.y = 0.054;
-  antennaPivot.add(antNut);
-
-  // True 3D helical coiled chrome spring (5.5 smooth turns tapering subtly toward top beacon)
-  const helixPts: THREE.Vector3[] = [];
-  const coilTurns = 5.5;
-  const coilSteps = 64;
-  for (let i = 0; i <= coilSteps; i++) {
-    const t = i / coilSteps;
-    const angle = t * coilTurns * Math.PI * 2;
-    const radius = 0.038 - t * 0.014;
-    const cx = t * 0.095;
-    const cy = 0.055 + t * 0.255;
-    const cz = -t * 0.045;
-    helixPts.push(new THREE.Vector3(cx + Math.cos(angle) * radius, cy, cz + Math.sin(angle) * radius));
+  // Smooth curved drooping velvet cone built from 20 overlapping spheres along a 3D spline
+  const hatCurve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0.02, 0),
+    new THREE.Vector3(0.06, 0.26, -0.05),
+    new THREE.Vector3(0.26, 0.44, -0.11),
+    new THREE.Vector3(0.50, 0.40, -0.12),
+    new THREE.Vector3(0.64, 0.20, -0.09),
+  ]);
+  const coneSteps = 20;
+  for (let i = 0; i <= coneSteps; i++) {
+    const t = i / coneSteps;
+    const pt = hatCurve.getPoint(t);
+    const radius = 0.48 * Math.pow(1 - t, 0.92) + 0.06 * t;
+    const seg = new THREE.Mesh(new THREE.SphereGeometry(radius, 22, 16), matSantaRed);
+    seg.position.copy(pt);
+    if (i < 4) {
+      seg.scale.set(1.06, 0.88, 0.96);
+    }
+    antennaPivot.add(seg);
   }
-  const helixCurve = new THREE.CatmullRomCurve3(helixPts);
-  const springGeo = new THREE.TubeGeometry(helixCurve, 120, 0.0088, 14, false);
-  const springMesh = new THREE.Mesh(springGeo, matChrome);
-  antennaPivot.add(springMesh);
 
-  // Top chrome emitter socket cup cradling the glowing cyan LED beacon
-  const beaconCup = new THREE.Mesh(new THREE.CylinderGeometry(0.046, 0.028, 0.042, 48), matChrome);
-  beaconCup.position.set(0.096, 0.312, -0.046);
-  beaconCup.rotation.z = -0.28;
-  beaconCup.rotation.x = -0.16;
-  antennaPivot.add(beaconCup);
+  // Fluffy white pom-pom at the drooping tip
+  const pomGroup = new THREE.Group();
+  pomGroup.position.set(0.65, 0.17, -0.08);
+  antennaPivot.add(pomGroup);
 
-  const bulb = new THREE.Mesh(new THREE.SphereGeometry(0.078, 48, 36), matGlow);
-  bulb.position.set(0.106, 0.355, -0.052);
-  antennaPivot.add(bulb);
+  const pomCore = new THREE.Mesh(new THREE.SphereGeometry(0.125, 24, 18), matSantaFur);
+  pomGroup.add(pomCore);
 
-  const bulbRing = new THREE.Mesh(new THREE.TorusGeometry(0.068, 0.009, 16, 48), matChrome);
-  bulbRing.position.set(0.101, 0.33, -0.049);
-  bulbRing.rotation.x = Math.PI / 2 - 0.16;
-  bulbRing.rotation.y = -0.28;
-  antennaPivot.add(bulbRing);
+  for (let i = 0; i < 8; i++) {
+    const phi = (i / 8) * Math.PI * 2;
+    const elev = i % 2 === 0 ? 0.036 : -0.036;
+    const micro = new THREE.Mesh(new THREE.SphereGeometry(0.062, 14, 12), matSantaFur);
+    micro.position.set(Math.cos(phi) * 0.085, elev, Math.sin(phi) * 0.085);
+    pomGroup.add(micro);
+  }
 
   const dispose = () => {
     root.traverse((obj) => {
@@ -1079,6 +1120,9 @@ export function buildAstroRobot(
     matJoint.dispose();
     matChrome.dispose();
     matDark.dispose();
+    matSole.dispose();
+    matSantaRed.dispose();
+    matSantaFur.dispose();
     matGlow.dispose();
     matFace.dispose();
     faceTex.dispose();
