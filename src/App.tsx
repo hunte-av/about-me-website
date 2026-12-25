@@ -43,6 +43,16 @@ export function App() {
   const [unlockStage, setUnlockStage] = useState<number>(0);
   const [hovered, setHovered] = useState<ComponentId | null>(null);
   const [lang, setLang] = useState<Language>('tr');
+  const [theme, setTheme] = useState<'winter' | 'classic'>(() => {
+    try {
+      const saved = window.localStorage.getItem('pcb_portfolio_theme');
+      if (saved === 'classic' || saved === 'winter') return saved;
+    } catch {
+      // ignore storage errors
+    }
+    return 'winter';
+  });
+  const isWinter = theme === 'winter';
   const [soundEnabled, setSoundEnabled] = useState(true);
   const [fanRpmMode, setFanRpmMode] = useState<'idle' | 'boost' | 'turbo'>('idle');
   const [bootPhase, setBootPhase] = useState<'booting' | 'ready'>('booting');
@@ -113,13 +123,17 @@ export function App() {
   }, [bootCycle]);
 
   useEffect(() => {
-    soundEngine.setEnabled(soundEnabled);
-  }, [soundEnabled]);
+    soundEngine.setEnabled(soundEnabled && isWinter);
+    if (!isWinter) {
+      soundEngine.enabled = soundEnabled;
+    }
+  }, [soundEnabled, isWinter]);
 
-  // Start subtle winter breeze ambience on the first user gesture
+  // Start subtle winter breeze ambience on the first user gesture (winter theme only)
   useEffect(() => {
+    if (!isWinter) return;
     const unlock = () => {
-      soundEngine.startWinterAmbience();
+      if (soundEnabled) soundEngine.startWinterAmbience();
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
@@ -129,7 +143,7 @@ export function App() {
       window.removeEventListener('pointerdown', unlock);
       window.removeEventListener('keydown', unlock);
     };
-  }, []);
+  }, [isWinter, soundEnabled]);
 
   useEffect(() => {
     return () => {
@@ -246,6 +260,18 @@ export function App() {
     setLang((l) => (l === 'tr' ? 'en' : 'tr'));
   }, []);
 
+  const handleToggleTheme = useCallback(() => {
+    setTheme((prev) => {
+      const next = prev === 'winter' ? 'classic' : 'winter';
+      try {
+        window.localStorage.setItem('pcb_portfolio_theme', next);
+      } catch {
+        // ignore storage errors
+      }
+      return next;
+    });
+  }, []);
+
   const handleToggleSound = useCallback(() => {
     setSoundEnabled((prev) => {
       const next = !prev;
@@ -325,17 +351,18 @@ export function App() {
       >
         3D Robot Atölyesi
       </button>
-      {/* Cohesive Deep Emerald-Pine Winter Desk Ambient Lighting */}
+      {/* Cohesive Ambient Desk Lighting (Winter Pine vs Classic Studio) */}
       <div
-        className="pointer-events-none fixed inset-0"
+        className="pointer-events-none fixed inset-0 transition-all duration-500"
         style={{
-          background:
-            'radial-gradient(ellipse 78% 68% at 50% 48%, rgba(38, 128, 86, 0.24) 0%, rgba(11, 27, 22, 0.94) 56%, rgba(7, 17, 23, 0.99) 100%)',
+          background: isWinter
+            ? 'radial-gradient(ellipse 78% 68% at 50% 48%, rgba(38, 128, 86, 0.24) 0%, rgba(11, 27, 22, 0.94) 56%, rgba(7, 17, 23, 0.99) 100%)'
+            : 'radial-gradient(circle at 50% 35%, #19221d 0%, #0b0f0d 68%, #060807 100%)',
         }}
       />
 
-      {/* Full-Viewport Multi-Depth Parallax Snowfall */}
-      <ViewportSnowfall />
+      {/* Full-Viewport Multi-Depth Parallax Snowfall (Winter Theme Only) */}
+      {isWinter && <ViewportSnowfall />}
 
       {/* Centered upper stage wrapper (reserves clean area above portrait mobile dock!) */}
       <div className={`relative z-10 w-full flex items-center justify-center ${isMobilePortrait ? 'flex-1 min-h-0 pt-12 pb-2' : 'h-full'}`}>
@@ -363,10 +390,14 @@ export function App() {
           }}
           className="relative shrink-0 overflow-visible bg-transparent"
         >
-          {/* Pixel-Identical Winter FR-4 Motherboard Base (1-to-1 with Reference Photo) */}
+          {/* FR-4 Motherboard Base (Winter Holiday vs Classic) */}
           <img
-            src="./assets/motherboard-winter-base.png?v=20261225w2"
-            alt="Interactive 2.5D Winter Green FR-4 Motherboard"
+            src={
+              isWinter
+                ? './assets/motherboard-winter-base.png?v=20261225w2'
+                : './assets/motherboard-base.png?v=20261225d'
+            }
+            alt="Interactive 2.5D Green FR-4 Motherboard"
             draggable={false}
             className="absolute inset-0 w-full h-full object-contain pointer-events-none select-none"
             style={{ filter: 'drop-shadow(0 30px 60px rgba(0, 0, 0, 0.92))' }}
@@ -375,20 +406,24 @@ export function App() {
           {/* Clean Matching PCB Silkscreen Labels */}
           <PcbSilkscreenLabels lang={lang} />
 
-          {/* Photorealistic Static Board Snow + Blowable Per-Component Snow */}
-          <BoardSnowLayer active={active} snowState={snowState} />
+          {isWinter && (
+            <>
+              {/* Blowable Per-Component Photo Snow */}
+              <BoardSnowLayer active={active} snowState={snowState} />
 
-          {/* Imperative Fading Mascot Boot Footprints */}
-          <BoardFootprints addStepRef={addFootprintRef} />
+              {/* Imperative Fading Mascot Boot Footprints */}
+              <BoardFootprints addStepRef={addFootprintRef} />
 
-          {/* On-Demand Blow-Away Flying Snow Particles */}
-          <SnowBurstLayer triggerBurstRef={triggerSnowBurstRef} />
+              {/* On-Demand Blow-Away Flying Snow Particles */}
+              <SnowBurstLayer triggerBurstRef={triggerSnowBurstRef} />
 
-          {/* Cinematic Bokeh Holiday Fairy LED Lights along top & bottom rims */}
-          <BoardFairyLights />
+              {/* Cinematic Bokeh Holiday Fairy LED Lights along top & bottom rims */}
+              <BoardFairyLights />
 
-          {/* Spinning Blower Fan Snow Blizzard Vortex (ramps smoothly with real fan speed!) */}
-          <FanSnowTornado active={active !== 'fan'} fanSpeedRef={fanSpeedRef} />
+              {/* Spinning Blower Fan Snow Blizzard Vortex (ramps smoothly with real fan speed!) */}
+              <FanSnowTornado active={active !== 'fan'} fanSpeedRef={fanSpeedRef} />
+            </>
+          )}
 
           {/* Deep Focus Curtain: covers entire visible viewport behind active showcase (no bright USB ports sticking out!) */}
           <div
@@ -494,6 +529,8 @@ export function App() {
             onSelect={handleSelect}
             onHover={handleHover}
             lang={lang}
+            isWinter={isWinter}
+            onToggleTheme={handleToggleTheme}
           />
 
           {/* UNCLIPPED 3D ASTRO ROBOT WITH TOOLS, THROW/WALL-BOUNCE, FLAT SPLAT & PUSH-UP RECOVERY */}
@@ -510,6 +547,7 @@ export function App() {
             onBlowSnow={handleBlowSnow}
             clearedSnowRef={clearedSnowRef}
             fanSpeedRef={fanSpeedRef}
+            isWinter={isWinter}
           />
 
           {/* BIOS POST Power-On Energy Sweep */}
@@ -555,6 +593,20 @@ export function App() {
               {lang === 'tr' ? 'Yatay çevir → Tam ekran anakart' : 'Rotate → Full-screen board'}
             </span>
             <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  soundEngine.playDipSwitch();
+                  handleToggleTheme();
+                }}
+                className={`px-2 py-0.5 rounded border text-[10.5px] font-mono-tech cursor-pointer ${
+                  isWinter
+                    ? 'bg-[#1a2930] border-sky-400/45 text-sky-200'
+                    : 'bg-[#14231c] border-emerald-500/30 text-[#e6ece8]'
+                }`}
+              >
+                {isWinter ? '❄ Yılbaşı' : 'Klasik'}
+              </button>
               <button
                 type="button"
                 onClick={handleToggleLang}
@@ -623,6 +675,7 @@ export function App() {
         onChangeFanRpmMode={setFanRpmMode}
         boardWidth={BOARD_W * scale}
         boardHeight={BOARD_H * scale}
+        isWinter={isWinter}
       />
     </div>
   );

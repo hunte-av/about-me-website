@@ -26,9 +26,10 @@ interface ComponentModalProps {
   onChangeFanRpmMode: (mode: 'idle' | 'boost' | 'turbo') => void;
   boardWidth: number;
   boardHeight: number;
+  isWinter?: boolean;
 }
 
-const getSectionTitle = (id: ComponentId, lang: Language): string => {
+const getSectionTitle = (id: ComponentId, lang: Language, isWinter = true): string => {
   const isTr = lang === 'tr';
   const map: Record<ComponentId, string> = {
     cpu: isTr ? 'Hakkımda' : 'About',
@@ -44,7 +45,9 @@ const getSectionTitle = (id: ComponentId, lang: Language): string => {
     'io-linkedin': 'LinkedIn',
     'io-resume': 'Instagram',
     'io-instagram': 'Instagram',
-    'io-anon': isTr ? 'Yeni Yıl Notu' : "New Year's Note",
+    'io-anon': isWinter
+      ? isTr ? 'Yeni Yıl Notu' : "New Year's Note"
+      : isTr ? 'Anonim Not' : 'Anonymous Note',
   };
   return map[id];
 };
@@ -73,6 +76,7 @@ export const ComponentModal: React.FC<ComponentModalProps> = ({
   lang,
   boardWidth,
   boardHeight,
+  isWinter = true,
 }) => {
   const [copied, setCopied] = useState(false);
   const [anonAlias, setAnonAlias] = useState('');
@@ -91,7 +95,7 @@ export const ComponentModal: React.FC<ComponentModalProps> = ({
   const isSpecialIo = active === 'io-anon';
   const isIo = Boolean(active && active.startsWith('io-') && !isSpecialIo);
   const activeChannel = isIo ? data.contacts.find((c) => c.id === active) ?? null : null;
-  const title = active ? getSectionTitle(active, lang) : null;
+  const title = active ? getSectionTitle(active, lang, isWinter) : null;
   const isTr = lang === 'tr';
 
   const handleCopy = (val: string) => {
@@ -239,31 +243,35 @@ export const ComponentModal: React.FC<ComponentModalProps> = ({
                   '0 26px 64px rgba(0, 0, 0, 0.82), inset 0 1px 0 rgba(224, 242, 254, 0.16)',
               }}
             >
-              {/* Delicate Frosted Winter Snow-Cap Top Ridge */}
-              <svg
-                viewBox="0 0 400 12"
-                preserveAspectRatio="none"
-                className="w-full h-[10px] shrink-0 block pointer-events-none"
-                aria-hidden="true"
-              >
-                <defs>
-                  <linearGradient id="modalSnowCap" x1="0%" y1="0%" x2="0%" y2="100%">
-                    <stop offset="0%" stopColor="#f4faff" stopOpacity="0.92" />
-                    <stop offset="100%" stopColor="#c5dced" stopOpacity="0.2" />
-                  </linearGradient>
-                </defs>
-                <path
-                  d="M 0 0 L 400 0 L 400 5 Q 372 11, 342 5 Q 312 1, 282 7 Q 250 12, 214 5 Q 178 1, 146 8 Q 112 12, 78 5 Q 40 1, 0 6 Z"
-                  fill="url(#modalSnowCap)"
-                />
-              </svg>
+              {/* Delicate Frosted Winter Snow-Cap Top Ridge (Winter theme only) */}
+              {isWinter && (
+                <svg
+                  viewBox="0 0 400 12"
+                  preserveAspectRatio="none"
+                  className="w-full h-[10px] shrink-0 block pointer-events-none"
+                  aria-hidden="true"
+                >
+                  <defs>
+                    <linearGradient id="modalSnowCap" x1="0%" y1="0%" x2="0%" y2="100%">
+                      <stop offset="0%" stopColor="#f4faff" stopOpacity="0.92" />
+                      <stop offset="100%" stopColor="#c5dced" stopOpacity="0.2" />
+                    </linearGradient>
+                  </defs>
+                  <path
+                    d="M 0 0 L 400 0 L 400 5 Q 372 11, 342 5 Q 312 1, 282 7 Q 250 12, 214 5 Q 178 1, 146 8 Q 112 12, 78 5 Q 40 1, 0 6 Z"
+                    fill="url(#modalSnowCap)"
+                  />
+                </svg>
+              )}
 
-              {/* Refined Winter Single-Title Header */}
+              {/* Refined Single-Title Header */}
               <div className="px-4 sm:px-7 pt-3.5 pb-3 flex items-center justify-between gap-3 shrink-0">
                 <h2 className="text-[20px] sm:text-[24px] font-semibold leading-tight tracking-[0.02em] text-[#f4f5f2] flex items-center gap-2">
-                  <span className="text-[18px] text-[#dbeafe] drop-shadow-[0_0_6px_rgba(227,193,111,0.55)] select-none" aria-hidden="true">
-                    ❄
-                  </span>
+                  {isWinter && (
+                    <span className="text-[18px] text-[#dbeafe] drop-shadow-[0_0_6px_rgba(227,193,111,0.55)] select-none" aria-hidden="true">
+                      ❄
+                    </span>
+                  )}
                   <span>{title}</span>
                 </h2>
 

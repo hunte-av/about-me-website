@@ -23,6 +23,7 @@ interface AstroMascotProps {
   onBlowSnow?: (target: ComponentId, dirX: number, dirY: number) => void;
   clearedSnowRef?: React.MutableRefObject<Set<ComponentId>>;
   fanSpeedRef?: React.MutableRefObject<number>;
+  isWinter?: boolean;
 }
 
 const createBreathTexture = (): THREE.CanvasTexture => {
@@ -157,6 +158,7 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
   onBlowSnow,
   clearedSnowRef,
   fanSpeedRef,
+  isWinter = true,
 }) => {
   const wrapperRef = useRef<HTMLDivElement>(null);
   const mountRef = useRef<HTMLDivElement>(null);
@@ -170,6 +172,8 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
   const onBlowSnowRef = useRef(onBlowSnow);
   const clearedRef = useRef(clearedSnowRef);
   const fanSpeedOutRef = useRef(fanSpeedRef);
+  const isWinterRef = useRef(isWinter);
+  const setHolidayHatRef = useRef<((v: boolean) => void) | null>(null);
   useEffect(() => {
     footprintRef.current = addFootprintRef;
   }, [addFootprintRef]);
@@ -182,6 +186,10 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
   useEffect(() => {
     fanSpeedOutRef.current = fanSpeedRef;
   }, [fanSpeedRef]);
+  useEffect(() => {
+    isWinterRef.current = isWinter;
+    setHolidayHatRef.current?.(isWinter);
+  }, [isWinter]);
 
   // Petting gesture tracker (hovering back-and-forth over robot's head without pressing mouse!)
   const petTrackerRef = useRef({
@@ -294,6 +302,8 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
       materials: { matGlow },
     } = robotRig;
     scene.add(root);
+    setHolidayHatRef.current = robotRig.setHolidayHat;
+    robotRig.setHolidayHat(isWinterRef.current);
 
     const shadowTex = createSoftShadowTexture();
     const shadowMat = new THREE.MeshBasicMaterial({
@@ -449,6 +459,7 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
 
     // 3D camera projection puts the robot's visual boots ~28px ABOVE posY on the board
     const isVisualFootOnSpinningFan = (x: number, y: number, extraR = 0) =>
+      isWinterRef.current &&
       activeRef.current !== 'fan' &&
       (fanSpeedOutRef.current?.current ?? 1) >= 0.55 &&
       Math.hypot(x - FAN_ROTOR_CX, y - 28 - FAN_ROTOR_CY) <= FAN_ROTOR_R + extraR;
@@ -1671,7 +1682,7 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
 
           if (dist < 14) {
             updateWrapperTransform(cfg.x, cfg.y);
-            if (!clearedRef.current?.current?.has(taskTarget)) {
+            if (isWinterRef.current && !clearedRef.current?.current?.has(taskTarget)) {
               setPhase('blow_snow');
             } else if (cfg.style === 'ram_pull') {
               // RAM uses authentic 2-stage sequential latch release: Left Clip FIRST -> Dash -> Right Clip SECOND!
@@ -2183,7 +2194,7 @@ export const AstroMascot: React.FC<AstroMascotProps> = ({
         phase === 'auto_salute' ||
         phase === 'auto_shy' ||
         phase === 'auto_grumpy';
-      if (isCalmBreathPhase && fanLift < 0.08 && totalTime >= nextBreathAt) {
+      if (isWinterRef.current && isCalmBreathPhase && fanLift < 0.08 && totalTime >= nextBreathAt) {
         nextBreathAt = totalTime + 1.9 + Math.random() * 0.7;
         for (let k = 0; k < 3; k++) {
           const p = breathPool[breathCursor % breathPool.length];

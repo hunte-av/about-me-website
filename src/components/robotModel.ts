@@ -30,6 +30,7 @@ export interface AstroRobotRig {
   faceTex: THREE.CanvasTexture;
   setMood: (mood: FaceMood) => void;
   getMood: () => FaceMood;
+  setHolidayHat: (visible: boolean) => void;
   materials: {
     matWhite: THREE.MeshPhysicalMaterial;
     matWhiteTrim: THREE.MeshPhysicalMaterial;
@@ -1128,6 +1129,11 @@ export function buildAstroRobot(
     faceTex.dispose();
   };
 
+  const setHolidayHat = (visible: boolean) => {
+    hatBrimGroup.visible = visible;
+    antennaPivot.visible = visible;
+  };
+
   return {
     root,
     bodyGroup,
@@ -1145,6 +1151,7 @@ export function buildAstroRobot(
     faceTex,
     setMood,
     getMood: () => currentMood,
+    setHolidayHat,
     materials: {
       matWhite,
       matWhiteTrim,

@@ -1,6 +1,7 @@
 import React from 'react';
 import { motion } from 'motion/react';
 import type { ComponentId, IoComponentId, Language } from '../data/portfolioData';
+import { soundEngine } from '../utils/soundEngine';
 
 interface SharedModuleProps {
   active: ComponentId | null;
@@ -1516,12 +1517,19 @@ const INDIVIDUAL_IO_PORTS: {
   },
 ];
 
-export const IoPortsModule: React.FC<SharedModuleProps> = ({
+export const IoPortsModule: React.FC<
+  SharedModuleProps & {
+    isWinter?: boolean;
+    onToggleTheme?: () => void;
+  }
+> = ({
   active,
   hovered,
   onSelect,
   onHover,
   lang,
+  isWinter = true,
+  onToggleTheme,
 }) => {
   return (
     <>
@@ -1574,6 +1582,50 @@ export const IoPortsModule: React.FC<SharedModuleProps> = ({
           </button>
         );
       })}
+
+      {/* Right-Side USB-A Theme Switcher Port (TEMA: Yılbaşı ↔ Klasik) */}
+      {onToggleTheme && (
+        <button
+          type="button"
+          aria-label={
+            lang === 'tr'
+              ? isWinter
+                ? 'Tema Değiştir — Klasik Temaya Geç'
+                : 'Tema Değiştir — Yılbaşı Temasına Geç'
+              : isWinter
+                ? 'Switch Theme — Classic Mode'
+                : 'Switch Theme — Winter Holiday Mode'
+          }
+          onClick={() => {
+            soundEngine.playDipSwitch();
+            onToggleTheme();
+          }}
+          className="absolute rounded-lg cursor-pointer focus:outline-none p-0 border-0 bg-transparent text-right group"
+          style={{
+            left: 1178,
+            top: 162,
+            width: 154,
+            height: 62,
+            zIndex: 27,
+          }}
+        >
+          <span
+            className={`absolute right-[96px] top-1/2 -translate-y-1/2 font-mono-tech text-[11px] font-bold tracking-[0.13em] transition-colors pointer-events-none select-none ${
+              isWinter ? 'text-[#f5d88a]' : 'text-[#f2f6f3]'
+            } group-hover:text-[#f5d88a]`}
+            style={{ textShadow: '0 1px 3px rgba(0,0,0,0.98), 0 0 8px rgba(0,0,0,0.9)' }}
+          >
+            {lang === 'tr' ? 'TEMA' : 'THEME'}
+          </span>
+          <span
+            className={`absolute right-[84px] top-1/2 -translate-y-1/2 w-[7px] h-[7px] rounded-full transition-all duration-150 pointer-events-none ${
+              isWinter
+                ? 'bg-sky-300 shadow-[0_0_8px_#7dd3fc] opacity-100'
+                : 'bg-emerald-400 shadow-[0_0_8px_#4ade80] opacity-85'
+            }`}
+          />
+        </button>
+      )}
     </>
   );
 };
