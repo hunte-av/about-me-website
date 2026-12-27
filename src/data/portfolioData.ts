@@ -305,6 +305,13 @@ export const PORTFOLIO_BY_LANG = {
     certificates: [
       {
         year: 'Aralık 2026',
+        title: 'Futures Leaders Summit 2026 — Katılım Sertifikası',
+        issuer: 'BH Futures Foundation',
+        detail: '18–20 Aralık 2026, Saraybosna, Bosna-Hersek · Aktif Katılım',
+        credentialUrl: './certificates/FLS-2026-Mahmut-Ihsan-Avci.pdf',
+      },
+      {
+        year: 'Aralık 2026',
         title: 'Linux Unhatched',
         issuer: 'Cisco',
         detail: 'Belge No: 6838a1d7-edd7-479f-a29a-48a97578b764',
@@ -594,6 +601,13 @@ export const PORTFOLIO_BY_LANG = {
       },
     ] as EventItem[],
     certificates: [
+      {
+        year: 'Dec 2026',
+        title: 'Futures Leaders Summit 2026 — Certificate of Appreciation',
+        issuer: 'BH Futures Foundation',
+        detail: 'Dec 18–20, 2026, Sarajevo, Bosnia and Herzegovina · Active Participation',
+        credentialUrl: './certificates/FLS-2026-Mahmut-Ihsan-Avci.pdf',
+      },
       {
         year: 'Dec 2026',
         title: 'Linux Unhatched',
